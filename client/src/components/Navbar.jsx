@@ -32,6 +32,18 @@ const Navbar = () => {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
+    // Re-trigger Google Translate on route changes to ensure new components translate
+    useEffect(() => {
+        const changeGoogleTranslate = () => {
+            const selectEl = document.querySelector('.goog-te-combo');
+            if (selectEl) {
+                selectEl.dispatchEvent(new Event('change'));
+            }
+        };
+        const timer = setTimeout(changeGoogleTranslate, 250);
+        return () => clearTimeout(timer);
+    }, [location.pathname]);
+
     const navLinks = [
         { name: t('detect'), path: '/detect', icon: '📸' },
         { name: t('dashboard'), path: '/dashboard', icon: '📊' },

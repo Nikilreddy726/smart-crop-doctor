@@ -2945,6 +2945,57 @@ export const LanguageProvider = ({ children }) => {
         changeGoogleTranslate();
     }, [lang]);
 
+    // Setup MutationObserver to dynamically translate asynchronously loaded content (like API responses)
+    React.useEffect(() => {
+        // Skip observer if language is English to avoid unnecessary overhead
+        if (lang === 'en') return;
+
+        let translateTimeout;
+        
+        const observer = new MutationObserver((mutations) => {
+            // Check if mutation was caused by Google Translate to prevent infinite loop
+            const isTranslateMutation = mutations.some(m => {
+                const target = m.target;
+                if (!target) return false;
+                
+                // Ignore font elements and translation elements
+                if (target.nodeName === 'FONT' || target.parentNode?.nodeName === 'FONT') return true;
+                if (target.classList && (
+                    target.classList.contains('goog-te-menu-value') ||
+                    target.classList.contains('skiptranslate') ||
+                    target.classList.contains('goog-te-combo')
+                )) {
+                    return true;
+                }
+                return false;
+            });
+
+            if (isTranslateMutation) return;
+
+            // Debounce to allow page components to settle before translating
+            clearTimeout(translateTimeout);
+            translateTimeout = setTimeout(() => {
+                const selectEl = document.querySelector('.goog-te-combo');
+                if (selectEl) {
+                    selectEl.dispatchEvent(new Event('change'));
+                }
+            }, 500);
+        });
+
+        const rootEl = document.getElementById('root');
+        if (rootEl) {
+            observer.observe(rootEl, {
+                childList: true,
+                subtree: true
+            });
+        }
+
+        return () => {
+            observer.disconnect();
+            clearTimeout(translateTimeout);
+        };
+    }, [lang]);
+
     const translations = {
         en,
         hi,

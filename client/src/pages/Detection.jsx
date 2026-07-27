@@ -127,6 +127,18 @@ const Detection = () => {
         setVerificationMessage(null);
     };
 
+    useEffect(() => {
+        if (result) {
+            const timer = setTimeout(() => {
+                const selectEl = document.querySelector('.goog-te-combo');
+                if (selectEl) {
+                    selectEl.dispatchEvent(new Event('change'));
+                }
+            }, 300);
+            return () => clearTimeout(timer);
+        }
+    }, [result]);
+
     const severityColor = (s) => {
         if (s === 'High' || s === 'Critical') return { bg: 'from-rose-500 to-red-600', light: 'bg-rose-50 text-rose-700 border-rose-200', dot: 'bg-rose-500' };
         if (s === 'Medium' || s === 'Moderate') return { bg: 'from-amber-400 to-orange-500', light: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' };

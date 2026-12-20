@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, DollarSign, Wallet, BarChart3, PieChart, Plus, Trash2 } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
@@ -69,6 +69,7 @@ const FinancialTracker = () => {
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
                                         type="number"
+                                        min="0"
                                         placeholder={t('seedsPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setInvestment(e.target.value)}
@@ -81,6 +82,7 @@ const FinancialTracker = () => {
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
                                         type="number"
+                                        min="0"
                                         placeholder={t('laborPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setExpenses(e.target.value)}
@@ -92,6 +94,7 @@ const FinancialTracker = () => {
                                 <div className="relative">
                                     <input
                                         type="number"
+                                        min="0"
                                         placeholder={t('yieldPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 px-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setYieldAmount(e.target.value)}
@@ -105,6 +108,7 @@ const FinancialTracker = () => {
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
                                         type="number"
+                                        min="0"
                                         placeholder={t('pricePlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setMarketPrice(e.target.value)}

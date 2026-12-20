@@ -15,7 +15,7 @@ import { Calendar, TrendingUp, TrendingDown, AlertCircle, CheckCircle2, ArrowUpR
 import { motion } from 'framer-motion';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
-import { getHistory, getWeather, getOutbreaks, cleanLocationName } from '../services/api';
+import { getHistory, getWeather, getOutbreaks, cleanLocationName, normalizeConfidencePct } from '../services/api';
 import { Link } from 'react-router-dom';
 
 ChartJS.register(
@@ -32,7 +32,6 @@ ChartJS.register(
 const Dashboard = () => {
     const { t } = useLanguage();
     const { user } = useAuth();
-    const [greeting, setGreeting] = useState('');
     const [history, setHistory] = useState([]);
     const [weather, setWeather] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -43,6 +42,9 @@ const Dashboard = () => {
         healthPercentage: 0
     });
     const [currentTime, setCurrentTime] = useState(new Date());
+
+    const hour = currentTime.getHours();
+    const greeting = hour < 12 ? t('goodMorning') : hour < 18 ? t('goodAfternoon') : t('goodEvening');
 
     useEffect(() => {
         const timer = setInterval(() => {
@@ -59,7 +61,7 @@ const Dashboard = () => {
             try {
                 const data = await getOutbreaks();
                 setOutbreaks(data);
-            } catch (e) {
+            } catch {
                 console.error("Failed to fetch outbreak data");
             }
         };
@@ -67,11 +69,6 @@ const Dashboard = () => {
     }, []);
 
     useEffect(() => {
-        const hour = new Date().getHours();
-        if (hour < 12) setGreeting(t('goodMorning'));
-        else if (hour < 18) setGreeting(t('goodAfternoon'));
-        else setGreeting(t('goodEvening'));
-
         const getSafeTime = (ts) => {
             if (!ts) return 0;
             if (ts.seconds) return ts.seconds * 1000;
@@ -105,21 +102,23 @@ const Dashboard = () => {
             }
         } catch (e) { console.error("Local Load Error", e); }
 
+        let cachedW = null;
         try {
             const weatherKey = user ? `cached_weather_${user.uid}` : 'cached_weather';
             const cachedWeather = localStorage.getItem(weatherKey);
             if (cachedWeather) {
                 const w = JSON.parse(cachedWeather);
                 if (w.name) w.name = cleanLocationName(w.name);
-                if (w.name !== 'Guntur') setWeather(w);
+                if (w.name !== 'Guntur') cachedW = w;
             }
         } catch (e) { console.error("Local Load Error", e); }
 
-        processHistory(localData);
-        setLoading(false); // Stop blocking UI early
-
-        // 2. Background Cloud Sync
+        // 2. Background Cloud Sync (hydrate local state inside async callback)
         const syncData = async () => {
+            if (cachedW) setWeather(cachedW);
+            processHistory(localData);
+            setLoading(false);
+
             // 1. Sync History Data
             try {
                 const cloudData = await getHistory();
@@ -136,7 +135,9 @@ const Dashboard = () => {
                         setWeather(w);
                         const weatherKey = user ? `cached_weather_${user.uid}` : 'cached_weather';
                         localStorage.setItem(weatherKey, JSON.stringify(w));
-                    } catch (e) { }
+                    } catch (err) {
+                        console.error("Weather GPS sync failed", err);
+                    }
                 };
 
                 const error = async () => {
@@ -147,7 +148,9 @@ const Dashboard = () => {
                             try {
                                 const w = await getWeather(undefined, undefined, Date.now());
                                 setWeather(w);
-                            } catch (e) { }
+                            } catch (err) {
+                                console.error("Weather fallback failed", err);
+                            }
                         },
                         { ...options, timeout: 10000 }
                     );
@@ -158,7 +161,9 @@ const Dashboard = () => {
                 try {
                     const w = await getWeather(undefined, undefined, Date.now());
                     setWeather(w);
-                } catch (e) { }
+                } catch (err) {
+                    console.error("Weather sync failed", err);
+                }
             }
         };
 
@@ -174,7 +179,7 @@ const Dashboard = () => {
             {
                 label: t('confidenceScore'),
                 data: history.length > 0
-                    ? history.slice(0, 7).map(h => Math.round((h.confidence || 0.85) * 100)).reverse()
+                    ? history.slice(0, 7).map(h => Math.round(normalizeConfidencePct(h.confidence) ?? 85)).reverse()
                     : [0, 0, 0, 0, 0, 0, 0],
                 borderColor: '#22c55e',
                 backgroundColor: 'rgba(34, 197, 94, 0.1)',
@@ -411,7 +416,7 @@ const Dashboard = () => {
                                     })()}
                                 </p>
                                 <p className="text-xs font-bold text-primary mt-1">
-                                    {(p.confidence * 100).toFixed(1)}% {t('confidenceSuffix')}
+                                    {(normalizeConfidencePct(p.confidence) ?? 0).toFixed(1)}% {t('confidenceSuffix')}
                                 </p>
                             </div>
                         ))

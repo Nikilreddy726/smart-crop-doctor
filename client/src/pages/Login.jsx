@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
     Mail, Lock, LogIn, UserPlus, Chrome, ChevronRight, User,
     KeyRound, ArrowLeft, CheckCircle2, AlertTriangle, XCircle,
@@ -15,7 +14,6 @@ import { loginUser, registerUser, signInWithGoogle, resetPassword } from '../ser
 import { resetPasswordPhone, forgotPasswordPhone } from '../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 
-import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
 
 // ─── These are defined OUTSIDE Login so React never remounts the form ─────────
@@ -96,7 +94,7 @@ const OtpInput = ({ value, onChange }) => {
     const handleKey = (e, i) => {
         if (e.key === 'Backspace') {
             const next = digits.map(d => d.trim());
-            if (next[i]) { next[i] = ''; onChange(next.join('').trim().padEnd(0)); }
+            if (next[i]) { next[i] = ''; onChange(next.join('').trim()); }
             else if (i > 0) { inputs.current[i - 1]?.focus(); }
         }
     };
@@ -135,12 +133,12 @@ const OtpInput = ({ value, onChange }) => {
 };
 
 // Wrapper layout — defined OUTSIDE Login to prevent remount on every render
-const PageWrap = ({ children, mode }) => {
+const PageWrap = ({ children }) => {
     return (
         <div className="min-h-[calc(100vh-180px)] flex items-center justify-center bg-gradient-to-br from-emerald-50 via-slate-50 to-green-50 px-4 py-2">
             <div id="recaptcha-container" style={{ position: 'absolute' }}></div>
             
-            <div className="w-full max-w-4xl bg-white/70 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/40 overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[480px] md:h-[530px] my-1">
+            <div className="w-full max-w-4xl bg-white/70 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/40 overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[530px] my-1">
 
 
                 {/* Left Side: Decorative Agriculture Hero Section */}
@@ -200,7 +198,6 @@ const PageWrap = ({ children, mode }) => {
 
 // ─── Main Login Component ──────────────────────────────────────────────────────
 const Login = () => {
-    const { t } = useLanguage();
     const { user } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
@@ -241,9 +238,22 @@ const Login = () => {
     const [loading, setLoading] = useState(false);
     const [confirmationResult, setConfirmationResult] = useState(null);
     const [pendingPhone, setPendingPhone] = useState('');
-    const [pendingCreds, setPendingCreds] = useState(null);
+    const [pendingCreds] = useState(null);
     const [otpCountdown, setOtpCountdown] = useState(0);
     const [tempPhoneToken, setTempPhoneToken] = useState('');
+
+    useEffect(() => {
+        return () => {
+            try {
+                if (window._rcv) {
+                    window._rcv.clear();
+                    window._rcv = null;
+                }
+            } catch (e) {
+                console.warn('reCAPTCHA cleanup failed:', e);
+            }
+        };
+    }, []);
 
 
     useEffect(() => {
@@ -258,7 +268,14 @@ const Login = () => {
     const shadow = (phone) => `${phone}@farmer.com`;
 
     const setupRecaptcha = () => {
-        try { if (window._rcv) { window._rcv.clear(); window._rcv = null; } } catch (_) {}
+        try {
+            if (window._rcv) {
+                window._rcv.clear();
+                window._rcv = null;
+            }
+        } catch (e) {
+            console.warn('Previous reCAPTCHA clear failed:', e);
+        }
         window._rcv = new RecaptchaVerifier(auth, 'recaptcha-container', {
             size: 'invisible',
             callback: () => {},
@@ -557,7 +574,7 @@ const Login = () => {
                 <h1 className="text-2xl font-black text-slate-900">Reset Password</h1>
                 <p className="text-xs text-slate-500 font-semibold leading-relaxed">
                     Enter your <span className="text-blue-500 font-black">email</span> for a reset link,
-                    or <span className="text-emerald-600 font-black">phone number</span> for an OTP.
+                    or <span className="text-emerald-600 font-black">phone number</span> for an SMS reset link.
                 </p>
             </div>
             <form onSubmit={handleForgot} className="space-y-4">
@@ -572,7 +589,7 @@ const Login = () => {
                     </div>
                     <div className="flex gap-3 ml-1 mt-1">
                         <span className="text-[9px] font-black text-blue-500">📧 Email → reset link</span>
-                        <span className="text-[9px] font-black text-emerald-500">📱 Phone → OTP</span>
+                        <span className="text-[9px] font-black text-emerald-500">📱 Phone → SMS reset link</span>
                     </div>
                 </div>
                 {banner && <Banner msg={banner} onClose={clearBanner} />}

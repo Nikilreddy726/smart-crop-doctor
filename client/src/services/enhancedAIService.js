@@ -182,8 +182,6 @@ const getChemicalPesticides = (id) => {
 
 export class EnhancedAIService {
   static async analyzeImage(imageData, onProgress) {
-    const startTime = Date.now();
-
     // Stage 1: Image preprocessing
     if (onProgress) onProgress(1, 'Preprocessing image and checking quality...');
     await new Promise(resolve => setTimeout(resolve, 600));
@@ -205,8 +203,6 @@ export class EnhancedAIService {
     // Stage 5: Generating recommendations
     if (onProgress) onProgress(5, 'Generating treatment recommendations...');
     await new Promise(resolve => setTimeout(resolve, 500));
-
-    const processingTime = Date.now() - startTime;
 
     // Select disease based on weighted probability
     const currentSeason = this.getCurrentSeason();

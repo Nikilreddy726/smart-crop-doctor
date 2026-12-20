@@ -19,7 +19,7 @@ const FertilizerCalculator = () => {
     };
 
     const calculateFertilizer = () => {
-        const factor = parseFloat(plotSize);
+        const factor = parseFloat(plotSize) || 1;
         const baseline = cropData[selectedCrop] || { urea: 100, dap: 50, mop: 40 };
 
         setResults({

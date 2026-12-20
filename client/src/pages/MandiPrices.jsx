@@ -120,7 +120,7 @@ const FRONTEND_MANDI_FALLBACK = [
     { commodity: 'Mustard', market: 'Ludhiana', state: 'Punjab', modal_price: 5500, min_price: 5200, max_price: 5900 },
     { commodity: 'Mustard', market: 'Jaipur', state: 'Rajasthan', modal_price: 5650, min_price: 5350, max_price: 6050 },
     { commodity: 'Coriander', market: 'Ramganj Mandi', state: 'Rajasthan', modal_price: 8000, min_price: 7200, max_price: 9200 },
-    { commodity: 'Highlight', market: 'Bikaner', state: 'Rajasthan', modal_price: 5600, min_price: 5300, max_price: 5950 },
+    { commodity: 'Chickpea', market: 'Bikaner', state: 'Rajasthan', modal_price: 5600, min_price: 5300, max_price: 5950 },
     { commodity: 'Wheat', market: 'Kota', state: 'Rajasthan', modal_price: 2200, min_price: 2100, max_price: 2350 },
     { commodity: 'Bajra', market: 'Jodhpur', state: 'Rajasthan', modal_price: 2350, min_price: 2200, max_price: 2500 },
     { commodity: 'Fenugreek', market: 'Nagaur', state: 'Rajasthan', modal_price: 6500, min_price: 6000, max_price: 7200 },
@@ -405,7 +405,7 @@ const MandiPrices = () => {
                                                 key={idx}
                                                 initial={{ opacity: 0, scale: 0.9 }}
                                                 animate={{ opacity: 1, scale: 1 }}
-                                                transition={{ delay: idx * 0.05 }}
+                                                transition={{ delay: Math.min(idx * 0.02, 0.3) }}
                                                 className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-lg hover:shadow-xl transition-all group"
                                             >
                                                 <div className="flex justify-between items-start mb-4">

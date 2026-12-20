@@ -11,9 +11,12 @@ const api = axios.create({
     },
 });
 
-export const detectDisease = async (imageFile, location = null) => {
+export const detectDisease = async (imageFile, location = null, crop = '') => {
     const formData = new FormData();
     formData.append('image', imageFile);
+    if (crop && crop !== 'Auto-Detect') {
+        formData.append('crop', crop);
+    }
     if (location) {
         formData.append('lat', location.lat);
         formData.append('lon', location.lon);
@@ -55,8 +58,20 @@ export const getPosts = async () => {
     return response.data;
 };
 
-export const createPost = async (content, author, avatar) => {
-    const response = await api.post('/community', { content, author, avatar });
+export const createPost = async (content, author, avatar, metadata = {}) => {
+    const response = await api.post('/community', { content, author, avatar, ...metadata });
+    return response.data;
+};
+
+export const normalizeConfidencePct = (raw) => {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < 0) return null;
+    const pct = num <= 1 ? num * 100 : num;
+    return Math.min(100, Math.round(pct * 100) / 100);
+};
+
+export const updatePost = async (id, content, userId) => {
+    const response = await api.put(`/community/${id}`, { content, userId });
     return response.data;
 };
 
@@ -65,13 +80,33 @@ export const deletePost = async (id) => {
     return response.data;
 };
 
-export const likePost = async (id) => {
-    const response = await api.post(`/community/${id}/like`);
+export const likePost = async (id, userId = null) => {
+    const response = await api.post(`/community/${id}/like`, { userId });
     return response.data;
 };
 
-export const commentPost = async (id, text, author) => {
-    const response = await api.post(`/community/${id}/comment`, { text, author });
+export const commentPost = async (id, text, author, userId = null) => {
+    const response = await api.post(`/community/${id}/comment`, { text, author, userId });
+    return response.data;
+};
+
+export const updateComment = async (postId, commentIndex, text, userId = null) => {
+    const response = await api.put(`/community/${postId}/comment/${commentIndex}`, { text, userId });
+    return response.data;
+};
+
+export const deleteComment = async (postId, commentIndex, userId = null) => {
+    const response = await api.delete(`/community/${postId}/comment/${commentIndex}`, { data: { userId } });
+    return response.data;
+};
+
+export const toggleSolvedPost = async (id, commentIndex, userId = null) => {
+    const response = await api.post(`/community/${id}/solve`, { commentIndex, userId });
+    return response.data;
+};
+
+export const reportPost = async (id) => {
+    const response = await api.post(`/community/${id}/report`);
     return response.data;
 };
 
@@ -133,7 +168,7 @@ export const getHealth = async () => {
     try {
         const response = await api.get('/health');
         return response.data;
-    } catch (e) {
+    } catch {
         return { server: 'offline', ai: 'offline' };
     }
 };
@@ -142,7 +177,7 @@ export const getSchemes = async () => {
     try {
         const response = await api.get('/schemes');
         return response.data;
-    } catch (e) {
+    } catch {
         return [];
     }
 };

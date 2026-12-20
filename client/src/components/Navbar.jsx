@@ -32,17 +32,7 @@ const Navbar = () => {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
-    // Re-trigger Google Translate on route changes to ensure new components translate
-    useEffect(() => {
-        const changeGoogleTranslate = () => {
-            const selectEl = document.querySelector('.goog-te-combo');
-            if (selectEl) {
-                selectEl.dispatchEvent(new Event('change'));
-            }
-        };
-        const timer = setTimeout(changeGoogleTranslate, 250);
-        return () => clearTimeout(timer);
-    }, [location.pathname]);
+    // Navbar is natively translated via LanguageContext t(), so no Google Translate re-dispatch is needed here
 
     const navLinks = [
         { name: t('detect'), path: '/detect', icon: '📸' },
@@ -67,16 +57,18 @@ const Navbar = () => {
     ];
 
     const isLoginPage = location.pathname === '/login';
+    const isHomePage = location.pathname === '/';
+    const showNavLinks = Boolean(user) && !isLoginPage && !isHomePage;
 
     return (
-        <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 backdrop-blur-md shadow-lg py-2' : 'bg-transparent py-4'
+        <nav translate="no" className={`notranslate fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 backdrop-blur-md shadow-lg py-2' : 'bg-transparent py-4'
             }`}>
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex justify-between items-center h-16">
-                    {/* Logo with Animation */}
-                    <Link to="/" className="flex items-center space-x-2 group">
+            <div className="max-w-[1440px] mx-auto px-3 sm:px-5">
+                <div className="flex justify-between items-center gap-2 min-h-16">
+                    {/* Logo with Animation — goes to Detect page when logged in, Home when logged out */}
+                    <Link to={user ? '/detect' : '/'} className="flex items-center gap-2.5 group shrink-0">
                         <motion.div
-                            className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center shadow-lg shadow-green-200"
+                            className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center shadow-lg shadow-green-200 shrink-0"
                             initial={{ scale: 0.8, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
                             whileHover={{ rotate: 360, scale: 1.1 }}
@@ -85,50 +77,57 @@ const Navbar = () => {
                             <Leaf className="text-white w-6 h-6" />
                         </motion.div>
                         <motion.span
-                            className="text-lg sm:text-xl font-black bg-gradient-to-r from-green-600 to-green-500 bg-clip-text text-transparent"
+                            className="text-base sm:text-lg font-black leading-[1.05] tracking-tight bg-gradient-to-r from-green-600 to-green-500 bg-clip-text text-transparent whitespace-nowrap"
                             initial={{ x: -20, opacity: 0 }}
                             animate={{ x: 0, opacity: 1 }}
                         >
-                            SMART CROP DOCTOR
+                            SMART CROP
+                            <br />
+                            DOCTOR
                         </motion.span>
                     </Link>
 
                     {/* Desktop Nav Links */}
-                    <div className={`${isLoginPage ? 'flex' : 'hidden lg:flex'} items-center space-x-1`}>
-                        {!isLoginPage && navLinks.map((link) => (
-                            <Link key={link.path} to={link.path}>
-                                <motion.div
-                                    className={`relative flex flex-col items-center px-3 py-2 rounded-xl transition-all duration-200 group ${location.pathname === link.path
-                                        ? 'text-green-600 bg-green-50'
-                                        : 'text-slate-600 hover:text-green-600 hover:bg-green-50/50'
-                                        }`}
-                                    whileHover={{ y: -3 }}
-                                    whileTap={{ scale: 0.95 }}
-                                >
-                                    <span className="text-xl mb-0.5 group-hover:scale-125 transition-transform duration-200">
-                                        {link.icon}
-                                    </span>
-                                    <span className="text-[9px] font-black uppercase tracking-wider">
-                                        {link.name}
-                                    </span>
-                                    {location.pathname === link.path && (
+                    <div className={`${!showNavLinks ? 'flex' : 'hidden lg:flex'} items-center min-w-0 ${showNavLinks ? 'flex-1 justify-between gap-2 xl:gap-4' : 'space-x-1'}`}>
+                        {showNavLinks && (
+                            <div className="flex-1 flex items-center justify-evenly min-w-0 px-1 xl:px-3 gap-0.5 xl:gap-1">
+                                {navLinks.map((link) => (
+                                    <Link key={link.path} to={link.path} className="shrink">
                                         <motion.div
-                                            layoutId="nav-underline"
-                                            className="absolute bottom-0 left-2 right-2 h-0.5 bg-green-500 rounded-full"
-                                        />
-                                    )}
-                                </motion.div>
-                            </Link>
-                        ))}
+                                            className={`relative flex flex-col items-center px-2 xl:px-3 py-2 rounded-xl transition-all duration-200 group ${location.pathname === link.path
+                                                ? 'text-green-600 bg-green-50'
+                                                : 'text-slate-600 hover:text-green-600 hover:bg-green-50/50'
+                                                }`}
+                                            whileHover={{ y: -3 }}
+                                            whileTap={{ scale: 0.95 }}
+                                        >
+                                            <span translate="no" className="notranslate text-lg xl:text-xl leading-none mb-1 shrink-0 select-none group-hover:scale-125 transition-transform duration-200">
+                                                {link.icon}
+                                            </span>
+                                            <span className="text-[8.5px] xl:text-[9px] font-black uppercase tracking-wide text-center leading-tight max-w-[88px]">
+                                                {link.name}
+                                            </span>
+                                            {location.pathname === link.path && (
+                                                <motion.div
+                                                    layoutId="nav-underline"
+                                                    className="absolute bottom-0 left-2 right-2 h-0.5 bg-green-500 rounded-full"
+                                                />
+                                            )}
+                                        </motion.div>
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
 
+                        <div className="flex items-center shrink-0">
                         {/* Language Selector */}
-                        <div className={`relative ${!isLoginPage && 'ml-4 pl-4 border-l border-slate-200'}`}>
+                        <div className={`relative notranslate shrink-0 ${showNavLinks ? 'ml-2 pl-2 border-l border-slate-200' : ''}`} translate="no">
                             <button
                                 onClick={() => setShowLanguage(!showLanguage)}
-                                className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-slate-100 transition-all text-slate-500 hover:text-green-600"
+                                className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-slate-100 transition-all text-slate-500 hover:text-green-600 focus:outline-none"
                             >
                                 <Globe size={18} />
-                                <span className="text-[10px] font-black uppercase">{lang}</span>
+                                <span className="text-[10px] font-black uppercase bg-transparent">{lang}</span>
                             </button>
 
                             <AnimatePresence>
@@ -137,7 +136,8 @@ const Navbar = () => {
                                         initial={{ opacity: 0, y: 10, scale: 0.95 }}
                                         animate={{ opacity: 1, y: 0, scale: 1 }}
                                         exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                                        className="absolute top-full right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-slate-100 p-2 grid grid-cols-2 gap-1 w-[220px]"
+                                        className="absolute top-full right-0 mt-2 z-50 bg-white rounded-2xl shadow-2xl border border-slate-100 p-2 grid grid-cols-2 gap-1 w-[220px] notranslate"
+                                        translate="no"
                                     >
                                         {languages.map(l => (
                                             <button
@@ -157,14 +157,14 @@ const Navbar = () => {
                         </div>
 
                         {!isLoginPage && (user ? (
-                            <div className="flex items-center gap-4 ml-4 pl-4 border-l border-slate-200">
-                                <div className="flex flex-col items-end">
-                                    <span className="text-[10px] font-black uppercase text-slate-400">{t('farmer')}</span>
-                                    <span className="text-[11px] font-bold text-slate-900">{user.displayName || user.email.split('@')[0]}</span>
+                            <div className="flex items-center gap-2.5 ml-2 pl-2.5 border-l border-slate-200 shrink-0">
+                                <div className="flex flex-col items-center max-w-[100px] xl:max-w-[125px]">
+                                    <span className="text-[9px] font-black uppercase text-slate-400 whitespace-nowrap">{t('farmer')}</span>
+                                    <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer')}</span>
                                 </div>
                                 <button
                                     onClick={handleLogout}
-                                    className="bg-slate-900 text-white px-5 py-2.5 rounded-xl hover:bg-red-600 transition-all font-bold text-[10px] uppercase tracking-widest shadow-lg shadow-slate-200"
+                                    className="bg-slate-900 text-white px-3.5 xl:px-4 py-2 rounded-xl hover:bg-red-600 transition-all font-bold text-[10px] uppercase tracking-wider shadow-lg shadow-slate-200 whitespace-nowrap shrink-0"
                                 >
                                     {t('logout')}
                                 </button>
@@ -172,15 +172,16 @@ const Navbar = () => {
                         ) : (
                             <Link
                                 to="/login"
-                                className="ml-4 bg-slate-900 text-white px-5 py-2.5 rounded-xl hover:bg-green-600 transition-all font-bold text-[10px] uppercase tracking-widest shadow-lg shadow-slate-200"
+                                className="ml-2 bg-slate-900 text-white px-4 py-2.5 rounded-xl hover:bg-green-600 transition-all font-bold text-[10px] uppercase tracking-widest shadow-lg shadow-slate-200 whitespace-nowrap shrink-0"
                             >
                                 {t('login')}
                             </Link>
                         ))}
+                        </div>
                     </div>
 
                     {/* Mobile Toggle */}
-                    {!isLoginPage && (
+                    {showNavLinks && (
                         <button
                             className="lg:hidden p-2 text-slate-900 hover:bg-slate-100 rounded-xl"
                             onClick={() => setIsOpen(!isOpen)}
@@ -193,7 +194,7 @@ const Navbar = () => {
 
             {/* Mobile Menu */}
             <AnimatePresence>
-                {isOpen && (
+                {showNavLinks && isOpen && (
                     <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
@@ -211,11 +212,11 @@ const Navbar = () => {
                                         : 'hover:bg-slate-50 text-slate-500'
                                         }`}
                                 >
-                                    <span className="text-2xl">{link.icon}</span>
+                                    <span translate="no" className="notranslate text-2xl leading-none shrink-0 select-none">{link.icon}</span>
                                     <span className="text-xs font-black uppercase tracking-widest">{link.name}</span>
                                 </Link>
                             ))}
-                            <div className="grid grid-cols-2 gap-2 mt-4 pt-6 border-t border-slate-100">
+                            <div className="grid grid-cols-2 gap-2 mt-4 pt-6 border-t border-slate-100 notranslate" translate="no">
                                 {languages.map(l => (
                                     <button
                                         key={l.code}

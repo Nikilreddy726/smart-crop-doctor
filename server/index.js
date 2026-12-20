@@ -31,9 +31,9 @@ try {
 const db = firebaseInitialized ? admin.firestore() : null;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
-const AI_SERVICE_URL = 'https://smart-crop-doctor.onrender.com';
+const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:8000';
 
 app.get('/api/health', async (req, res) => {
     let aiStatus = 'offline';
@@ -63,8 +63,11 @@ app.get('/api/weather', async (req, res) => {
         }
     } catch (e) { }
 
-    const isActualGPS = !!(lat && lon && lat !== 'null' && lat !== 'undefined');
-    if (!lat || !lon) { lat = 16.3067; lon = 80.4365; }
+    const parsedLat = parseFloat(lat);
+    const parsedLon = parseFloat(lon);
+    const isActualGPS = Number.isFinite(parsedLat) && Number.isFinite(parsedLon);
+    lat = isActualGPS ? parsedLat : 16.3067;
+    lon = isActualGPS ? parsedLon : 80.4365;
 
     // --- India Bounding Box Check (Approx) ---
     // If it's a GPS coordinate, verify it's reasonably near India or the server will flag it.
@@ -132,8 +135,8 @@ app.get('/api/weather', async (req, res) => {
                     const m = b.localityInfo?.administrative?.find(a => a.order === 4 || a.name.toLowerCase().includes('mandal'))?.name || "";
                     const d = b.city || b.localityInfo?.administrative?.find(a => a.order === 3)?.name || "";
                     const s = b.principalSubdivision || "";
-                    const res = [v, m, d, s].filter((v, i, a) => v && a.indexOf(v) === i);
-                    if (res.length >= 2) identifiedHierarchy = res.join(", ");
+                    const parts = [v, m, d, s].filter((val, i, a) => val && a.indexOf(val) === i);
+                    if (parts.length >= 2) identifiedHierarchy = parts.join(", ");
                 }
             } catch (e) { }
         }
@@ -192,12 +195,7 @@ app.post('/api/predictions', async (req, res) => {
 
 app.delete('/api/predictions/:id', async (req, res) => {
     const { id } = req.params;
-    if (id.startsWith('local-') || id.startsWith('local_')) {
-        const idx = localPredictions.findIndex(p => p.id === id);
-        if (idx !== -1) localPredictions.splice(idx, 1);
-        return res.json({ success: true });
-    }
-    if (!db) {
+    if (!db || id.startsWith('local-') || id.startsWith('local_')) {
         const idx = localPredictions.findIndex(p => p.id === id);
         if (idx !== -1) localPredictions.splice(idx, 1);
         return res.json({ success: true });
@@ -217,46 +215,151 @@ app.get('/api/community', async (req, res) => {
     try {
         const snap = await db.collection('community').orderBy('timestamp', 'desc').get();
         res.json(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    } catch (e) { res.json([]); }
+    } catch (e) {
+        console.error("Fetch community error:", e.message);
+        res.json([]);
+    }
 });
 
 app.post('/api/community', async (req, res) => {
-    const { content, author, avatar } = req.body;
+    const { content, author, avatar, type, crops, userId, location, imageUrl } = req.body || {};
+    if (!content || typeof content !== 'string' || !content.trim()) {
+        return res.status(400).json({ error: "Post content is required." });
+    }
     const post = {
-        content,
-        author,
-        avatar,
+        content: content.trim().slice(0, 1500),
+        author: (author || 'Farmer').toString().slice(0, 80),
+        avatar: avatar || null,
+        type: type || 'discussion',
+        crops: Array.isArray(crops) ? crops.slice(0, 5) : [],
+        userId: userId || null,
+        location: (location || 'India').toString().slice(0, 100),
+        imageUrl: typeof imageUrl === 'string' && imageUrl.length > 0 ? imageUrl : null,
         timestamp: db ? admin.firestore.FieldValue.serverTimestamp() : new Date().toISOString(),
         likes: 0,
+        likedBy: [],
         replies: 0,
-        comments: []
+        comments: [],
+        solved: false,
+        acceptedCommentIndex: null,
+        reportedCount: 0
     };
 
     if (!db) {
         const id = 'local_' + Date.now();
-        localCommunity.unshift({ id, ...post });
-        return res.json({ id, ...post });
+        const savedPost = { id, ...post };
+        localCommunity.unshift(savedPost);
+        return res.json(savedPost);
     }
 
-    const doc = await db.collection('community').add(post);
-    res.json({ id: doc.id, ...post });
+    try {
+        const doc = await db.collection('community').add(post);
+        res.json({ id: doc.id, ...post, timestamp: new Date().toISOString() });
+    } catch (e) {
+        console.error("Create community post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
+});
+
+app.put('/api/community/:id', async (req, res) => {
+    const { content, userId } = req.body || {};
+    if (!content || typeof content !== 'string' || !content.trim()) {
+        return res.status(400).json({ error: "Post content is required." });
+    }
+    const cleanContent = content.trim().slice(0, 1500);
+
+    if (!db) {
+        const post = localCommunity.find(p => p.id === req.params.id);
+        if (!post) return res.status(404).json({ error: "Post not found." });
+        if (post.userId && userId && post.userId !== userId) {
+            return res.status(403).json({ error: "You can only edit your own posts." });
+        }
+        post.content = cleanContent;
+        post.edited = true;
+        return res.json({ success: true, content: cleanContent });
+    }
+
+    try {
+        const ref = db.collection('community').doc(req.params.id);
+        const snap = await ref.get();
+        if (!snap.exists) return res.status(404).json({ error: "Post not found." });
+        const data = snap.data();
+        if (data.userId && userId && data.userId !== userId) {
+            return res.status(403).json({ error: "You can only edit your own posts." });
+        }
+        await ref.update({ content: cleanContent, edited: true });
+        res.json({ success: true, content: cleanContent });
+    } catch (e) {
+        console.error("Edit community post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
 });
 
 app.post('/api/community/:id/like', async (req, res) => {
+    const { userId } = req.body || {};
+
     if (!db) {
         const post = localCommunity.find(p => p.id === req.params.id);
-        if (post) post.likes = (post.likes || 0) + 1;
-        return res.json({ success: true });
+        if (!post) return res.status(404).json({ error: "Post not found." });
+        post.likedBy = Array.isArray(post.likedBy) ? post.likedBy : [];
+        let liked = true;
+        if (userId) {
+            if (post.likedBy.includes(userId)) {
+                post.likedBy = post.likedBy.filter(id => id !== userId);
+                post.likes = Math.max(0, (post.likes || 0) - 1);
+                liked = false;
+            } else {
+                post.likedBy.push(userId);
+                post.likes = (post.likes || 0) + 1;
+            }
+        } else {
+            post.likes = (post.likes || 0) + 1;
+        }
+        return res.json({ success: true, likes: post.likes, likedBy: post.likedBy, liked });
     }
-    await db.collection('community').doc(req.params.id).update({
-        likes: admin.firestore.FieldValue.increment(1)
-    });
-    res.json({ success: true });
+
+    try {
+        const ref = db.collection('community').doc(req.params.id);
+        const snap = await ref.get();
+        if (!snap.exists) return res.status(404).json({ error: "Post not found." });
+        const data = snap.data();
+        const likedBy = Array.isArray(data.likedBy) ? data.likedBy : [];
+
+        if (userId) {
+            if (likedBy.includes(userId)) {
+                const nextLikes = Math.max(0, (data.likes || 0) - 1);
+                const nextLikedBy = likedBy.filter(id => id !== userId);
+                await ref.update({ likes: nextLikes, likedBy: nextLikedBy });
+                return res.json({ success: true, likes: nextLikes, likedBy: nextLikedBy, liked: false });
+            } else {
+                const nextLikes = (data.likes || 0) + 1;
+                const nextLikedBy = [...likedBy, userId];
+                await ref.update({ likes: nextLikes, likedBy: nextLikedBy });
+                return res.json({ success: true, likes: nextLikes, likedBy: nextLikedBy, liked: true });
+            }
+        }
+
+        const nextLikes = (data.likes || 0) + 1;
+        await ref.update({ likes: nextLikes });
+        res.json({ success: true, likes: nextLikes, liked: true });
+    } catch (e) {
+        console.error("Like post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
 });
 
 app.post('/api/community/:id/comment', async (req, res) => {
-    const { text, author } = req.body;
-    const comment = { text, author, timestamp: new Date().toISOString() };
+    const { text, author, userId } = req.body || {};
+    if (!text || typeof text !== 'string' || !text.trim()) {
+        return res.status(400).json({ error: "Comment text is required." });
+    }
+    const comment = {
+        text: text.trim().slice(0, 800),
+        author: (author || 'Farmer').toString().slice(0, 80),
+        userId: userId || null,
+        verified: Boolean(req.body?.verified) || /^(dr\.?|agronomist|expert)/i.test((author || '').trim()),
+        timestamp: new Date().toISOString()
+    };
 
     if (!db) {
         const post = localCommunity.find(p => p.id === req.params.id);
@@ -268,11 +371,160 @@ app.post('/api/community/:id/comment', async (req, res) => {
         return res.json({ success: true, comment });
     }
 
-    await db.collection('community').doc(req.params.id).update({
-        comments: admin.firestore.FieldValue.arrayUnion(comment),
-        replies: admin.firestore.FieldValue.increment(1)
-    });
-    res.json({ success: true, comment });
+    try {
+        await db.collection('community').doc(req.params.id).update({
+            comments: admin.firestore.FieldValue.arrayUnion(comment),
+            replies: admin.firestore.FieldValue.increment(1)
+        });
+        res.json({ success: true, comment });
+    } catch (e) {
+        console.error("Comment post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
+});
+
+app.put('/api/community/:id/comment/:commentIndex', async (req, res) => {
+    const idx = parseInt(req.params.commentIndex, 10);
+    const { text, userId } = req.body || {};
+    if (!Number.isInteger(idx) || idx < 0) return res.status(400).json({ error: "Invalid comment index." });
+    if (!text || typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: "Comment text is required." });
+    const cleanText = text.trim().slice(0, 800);
+
+    if (!db) {
+        const post = localCommunity.find(p => p.id === req.params.id);
+        if (!post || !Array.isArray(post.comments) || !post.comments[idx]) {
+            return res.status(404).json({ error: "Comment not found." });
+        }
+        const target = post.comments[idx];
+        if (target.userId && userId && target.userId !== userId) {
+            return res.status(403).json({ error: "You can only edit your own comment." });
+        }
+        target.text = cleanText;
+        target.edited = true;
+        return res.json({ success: true, comment: target });
+    }
+
+    try {
+        const ref = db.collection('community').doc(req.params.id);
+        const snap = await ref.get();
+        if (!snap.exists) return res.status(404).json({ error: "Post not found." });
+        const data = snap.data();
+        const comments = Array.isArray(data.comments) ? [...data.comments] : [];
+        if (!comments[idx]) return res.status(404).json({ error: "Comment not found." });
+        if (comments[idx].userId && userId && comments[idx].userId !== userId) {
+            return res.status(403).json({ error: "You can only edit your own comment." });
+        }
+        comments[idx] = { ...comments[idx], text: cleanText, edited: true };
+        await ref.update({ comments });
+        res.json({ success: true, comment: comments[idx] });
+    } catch (e) {
+        console.error("Edit comment error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
+});
+
+app.delete('/api/community/:id/comment/:commentIndex', async (req, res) => {
+    const idx = parseInt(req.params.commentIndex, 10);
+    const userId = req.body?.userId || req.query?.userId || null;
+    if (!Number.isInteger(idx) || idx < 0) return res.status(400).json({ error: "Invalid comment index." });
+
+    if (!db) {
+        const post = localCommunity.find(p => p.id === req.params.id);
+        if (!post || !Array.isArray(post.comments) || !post.comments[idx]) {
+            return res.status(404).json({ error: "Comment not found." });
+        }
+        const target = post.comments[idx];
+        if (target.userId && userId && target.userId !== userId) {
+            return res.status(403).json({ error: "You can only delete your own comment." });
+        }
+        post.comments.splice(idx, 1);
+        post.replies = post.comments.length;
+        if (post.acceptedCommentIndex === idx) {
+            post.acceptedCommentIndex = null;
+            post.solved = false;
+        } else if (Number.isInteger(post.acceptedCommentIndex) && post.acceptedCommentIndex > idx) {
+            post.acceptedCommentIndex -= 1;
+        }
+        return res.json({ success: true, comments: post.comments, replies: post.replies, solved: post.solved, acceptedCommentIndex: post.acceptedCommentIndex });
+    }
+
+    try {
+        const ref = db.collection('community').doc(req.params.id);
+        const snap = await ref.get();
+        if (!snap.exists) return res.status(404).json({ error: "Post not found." });
+        const data = snap.data();
+        const comments = Array.isArray(data.comments) ? [...data.comments] : [];
+        if (!comments[idx]) return res.status(404).json({ error: "Comment not found." });
+        if (comments[idx].userId && userId && comments[idx].userId !== userId) {
+            return res.status(403).json({ error: "You can only delete your own comment." });
+        }
+        comments.splice(idx, 1);
+        let acceptedCommentIndex = Number.isInteger(data.acceptedCommentIndex) ? data.acceptedCommentIndex : null;
+        let solved = Boolean(data.solved);
+        if (acceptedCommentIndex === idx) {
+            acceptedCommentIndex = null;
+            solved = false;
+        } else if (acceptedCommentIndex !== null && acceptedCommentIndex > idx) {
+            acceptedCommentIndex -= 1;
+        }
+        await ref.update({ comments, replies: comments.length, acceptedCommentIndex, solved });
+        res.json({ success: true, comments, replies: comments.length, solved, acceptedCommentIndex });
+    } catch (e) {
+        console.error("Delete comment error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
+});
+
+app.post('/api/community/:id/solve', async (req, res) => {
+    const { commentIndex, userId } = req.body || {};
+    const idx = Number.isInteger(commentIndex) ? commentIndex : null;
+
+    if (!db) {
+        const post = localCommunity.find(p => p.id === req.params.id);
+        if (!post) return res.status(404).json({ error: "Post not found." });
+        if (post.userId && userId && post.userId !== userId) {
+            return res.status(403).json({ error: "Only the post author can mark a solution." });
+        }
+        const unmark = post.acceptedCommentIndex === idx;
+        post.acceptedCommentIndex = unmark ? null : idx;
+        post.solved = !unmark && idx !== null;
+        return res.json({ success: true, solved: post.solved, acceptedCommentIndex: post.acceptedCommentIndex });
+    }
+
+    try {
+        const ref = db.collection('community').doc(req.params.id);
+        const snap = await ref.get();
+        if (!snap.exists) return res.status(404).json({ error: "Post not found." });
+        const data = snap.data();
+        if (data.userId && userId && data.userId !== userId) {
+            return res.status(403).json({ error: "Only the post author can mark a solution." });
+        }
+        const unmark = data.acceptedCommentIndex === idx;
+        const acceptedCommentIndex = unmark ? null : idx;
+        const solved = !unmark && idx !== null;
+        await ref.update({ solved, acceptedCommentIndex });
+        res.json({ success: true, solved, acceptedCommentIndex });
+    } catch (e) {
+        console.error("Solve post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
+});
+
+app.post('/api/community/:id/report', async (req, res) => {
+    if (!db) {
+        const post = localCommunity.find(p => p.id === req.params.id);
+        if (post) post.reportedCount = (post.reportedCount || 0) + 1;
+        return res.json({ success: true });
+    }
+    try {
+        await db.collection('community').doc(req.params.id).update({
+            reportedCount: admin.firestore.FieldValue.increment(1)
+        });
+        res.json({ success: true });
+    } catch (e) {
+        console.error("Report post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
 });
 
 app.delete('/api/community/:id', async (req, res) => {
@@ -281,25 +533,148 @@ app.delete('/api/community/:id', async (req, res) => {
         if (idx !== -1) localCommunity.splice(idx, 1);
         return res.json({ success: true });
     }
-    await db.collection('community').doc(req.params.id).delete();
-    res.json({ success: true });
+    try {
+        await db.collection('community').doc(req.params.id).delete();
+        res.json({ success: true });
+    } catch (e) {
+        console.error("Delete community post error:", e.message);
+        res.status(500).json({ error: `Firestore Error: ${e.message}` });
+    }
 });
 
 
 
-// AI Detection Proxy -> Now Localized to prevent 429
+// Optional Tier-1 Vision AI (Gemini) when GEMINI_API_KEY is configured in server/.env
+async function analyzeWithGeminiVision(buffer, mimeType, cropHint = '') {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) return null;
+
+    const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const prompt = `You are a Plantix-grade expert agricultural plant pathologist. Analyze this image${cropHint ? ` (farmer-selected crop: ${cropHint})` : ''}.
+Return ONLY a valid JSON object matching this exact schema (no markdown fences):
+{
+  "disease": "Exact common disease name, or 'Healthy', or 'Not a Crop'",
+  "scientific_name": "Pathogen latin name or empty string",
+  "pathogen": "Fungal | Bacterial | Oomycete | Viral | Pest | Nutrient Deficiency | None | Unknown",
+  "crop": "Identified crop name or 'Unknown Object'",
+  "severity": "None | Low | Medium | High | Critical",
+  "urgency": "Short action urgency text",
+  "confidence": 0.0,
+  "symptoms": ["visible symptom 1", "visible symptom 2", "visible symptom 3"],
+  "spread_risk": "Weather/spread condition summary",
+  "alternatives": [
+    { "disease": "Second likely match", "scientific_name": "", "pathogen": "", "severity": "Medium", "probability": 0.1 }
+  ],
+  "recommendations": {
+    "organic_solutions": ["step with ratio/dosage"],
+    "pesticides": ["active ingredient with dosage per liter"],
+    "preventive_steps": ["cultural prevention step"]
+  },
+  "analysis": {
+    "health_index": 0,
+    "chlorosis_index": 0,
+    "necrosis_index": 0,
+    "rust_index": 0,
+    "powdery_index": 0,
+    "affected_area": 0,
+    "leaf_coverage": 0
+  }
+}
+Confidence and probability must be realistic numbers between 0 and 1. All analysis indices are percentages 0-100.`;
+
+    const response = await axios.post(url, {
+        contents: [{
+            parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType || 'image/jpeg', data: buffer.toString('base64') } }
+            ]
+        }],
+        generationConfig: { temperature: 0.15, responseMimeType: 'application/json' }
+    }, { timeout: 25000 });
+
+    const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) return null;
+    const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!parsed.disease) return null;
+    return { engine: 'gemini-vision', ...parsed };
+}
+
+// AI Detection Pipeline: Tier-1 Gemini Vision (optional) -> Tier-2 Python CV v3 -> Tier-3 Node CV v3 fallback
 const { analyzeCropImage } = require('./cv_engine');
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        if (file.mimetype && file.mimetype.startsWith('image/')) {
+            cb(null, true);
+        } else {
+            cb(new Error('Only image files are allowed'));
+        }
+    }
+});
 app.post('/api/detect', upload.single('image'), async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: "No image uploaded" });
+        const cropHint = (req.body?.crop || '').toString().trim();
 
-        // Run local pixel analysis instantly
-        const result = await analyzeCropImage(req.file.buffer, req.file.originalname);
+        let result = null;
+
+        // Tier 1: Gemini Vision AI (if configured)
+        if (process.env.GEMINI_API_KEY) {
+            try {
+                result = await analyzeWithGeminiVision(req.file.buffer, req.file.mimetype, cropHint);
+            } catch (geminiErr) {
+                console.warn("Gemini Vision failed, falling back to local CV:", geminiErr.message);
+            }
+        }
+
+        // Tier 2: Python FastAPI CV Engine v3 (also supplies overlay_grid + quality report)
+        let pyOverlay = null;
+        let pyQuality = null;
+        if (!result || !result.overlay_grid) {
+            try {
+                const form = new FormData();
+                form.append('file', req.file.buffer, {
+                    filename: req.file.originalname || 'leaf.jpg',
+                    contentType: req.file.mimetype || 'image/jpeg'
+                });
+                if (cropHint) form.append('crop', cropHint);
+
+                const aiRes = await axios.post(`${AI_SERVICE_URL}/predict`, form, {
+                    headers: form.getHeaders(),
+                    timeout: 15000
+                });
+                if (aiRes.data && aiRes.data.disease) {
+                    if (!result) {
+                        result = aiRes.data;
+                    } else {
+                        pyOverlay = aiRes.data.overlay_grid || null;
+                        pyQuality = aiRes.data.quality || null;
+                    }
+                }
+            } catch (pyErr) {
+                console.warn("Python AI service unavailable, using Node CV fallback:", pyErr.message);
+            }
+        }
+
+        // Tier 3: Upgraded Node CV Engine fallback
+        if (!result) {
+            result = await analyzeCropImage(req.file.buffer, cropHint);
+        } else {
+            if (!result.overlay_grid && pyOverlay) result.overlay_grid = pyOverlay;
+            if (!result.quality && pyQuality) result.quality = pyQuality;
+        }
 
         if (result.disease && result.disease !== 'Unknown' && result.disease !== 'Not a Crop') {
             if (db) {
-                await db.collection('predictions').add({ ...result, timestamp: admin.firestore.FieldValue.serverTimestamp() });
+                const doc = await db.collection('predictions').add({ ...result, timestamp: admin.firestore.FieldValue.serverTimestamp() });
+                result.id = doc.id;
+            } else {
+                const id = 'local_' + Date.now();
+                localPredictions.unshift({ id, ...result, timestamp: new Date().toISOString() });
+                result.id = id;
             }
         }
         return res.json(result);
@@ -523,7 +898,8 @@ app.get('/api/mandi', async (req, res) => {
         return res.json(cachedMandiPrices);
     }
     try {
-        const response = await axios.get('https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b&format=json&limit=500', { timeout: 10000 });
+        const dataGovKey = process.env.DATA_GOV_API_KEY || '579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b';
+        const response = await axios.get(`https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=${dataGovKey}&format=json&limit=500`, { timeout: 10000 });
         if (response.data && response.data.records) {
             const mapped = response.data.records.map(r => ({
                 commodity: r.commodity,
@@ -559,17 +935,418 @@ app.get('/api/mandi', async (req, res) => {
 });
 
 app.get('/api/schemes', (req, res) => {
-    // Dynamic real-time response for schemes
-    res.json([
-        { title: 'PM-Kisan Samman Nidhi', provider: 'Central Govt', benefit: '₹6,000/year', eligibility: 'Small/Marginal Farmers', link: 'https://pmkisan.gov.in/', details: 'Income support of ₹6,000 per year in three equal installments to all land holding farmer families.', docs: ['Aadhaar Card', 'Land Ownership Records', 'Bank Account Details'] },
-        { title: 'PM Fasal Bima Yojana', provider: 'Central Govt', benefit: 'Crop Insurance', eligibility: 'KCC Holders', link: 'https://pmfby.gov.in/', details: 'Comprehensive insurance coverage against non-preventable natural risks from pre-sowing to post-harvest.', docs: ['Sowing Certificate', 'Land Records', 'ID Proof'] },
-        { title: 'Kisan Credit Card (KCC)', provider: 'State Bank', benefit: 'Low-interest Loans', eligibility: 'Credit Worthy Farmers', link: 'https://www.myscheme.gov.in/schemes/kcc', details: 'Timely and adequate credit to farmers to meet their production credit requirements with interest subvention.', docs: ['Application Form', 'Land Documents', 'Passport Photo'] },
-        { title: 'PM-KUSUM Scheme', provider: 'MNRE', benefit: 'Solar Pump Subsidies', eligibility: 'Individual Farmers', link: 'https://pmkusum.mnre.gov.in/', details: 'Subsidies for installing standalone solar pumps and solarizing existing grid-connected agriculture pumps.', docs: ['Solar Pump Application', 'Identity Proof', 'Land Papers'] },
-        { title: 'Agri-Infrastructure Fund', provider: 'Central Govt', benefit: 'Post-Harvest Loans', eligibility: 'Startups & Farmers', link: 'https://theagriculturefund.nic.in/', details: 'Financing facility for investment in projects for post-harvest management infrastructure and community farming assets.', docs: ['DPR', 'KYC Documents', 'Bank Loan Approval'] },
-        { title: 'PM-KMY (Pension Scheme)', provider: 'Central Govt', benefit: '₹3,000/month Pension', eligibility: 'Small Farmers (18-40 yrs)', link: 'https://maandhan.in/', details: 'Voluntary pension scheme assuring ₹3,000 monthly pension after reaching 60 years of age.', docs: ['Aadhaar Card', 'Savings Bank Account'] },
-        { title: 'Clean Plant Programme', provider: 'Horticulture Board', benefit: 'Disease-free Material', eligibility: 'Horticulture Farmers', link: 'https://www.nhb.gov.in/', details: 'Access to disease-free, high-quality planting material for high-value horticulture crops.', docs: ['Land Records', 'Farmer Reg ID'] },
-        { title: 'Digital Agriculture Mission', provider: 'Ministry of Agri', benefit: 'Digital Services', eligibility: 'All Farmers', link: 'https://agriwelfare.gov.in/', details: 'Unified digital infrastructure providing better access to soil data, market intel, and crop estimation.', docs: ['Aadhaar Card', 'Mobile Number'] }
-    ]);
+    const schemes = [
+        {
+            id: 'pm-kisan',
+            title: 'PM-Kisan Samman Nidhi',
+            provider: 'Central Govt',
+            level: 'Central',
+            states: ['All'],
+            category: 'Income Support',
+            benefit: '₹6,000 / year',
+            eligibility: 'Landholding Farmer Families',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '155261',
+            link: 'https://pmkisan.gov.in/',
+            details: 'Direct income support of ₹6,000 per year in three equal installments of ₹2,000 deposited directly into Aadhaar-seeded bank accounts.',
+            docs: ['Aadhaar Card', 'Land Ownership Records (RoR)', 'Bank Passbook (Aadhaar-linked)', 'Active Mobile Number'],
+            steps: ['Visit pmkisan.gov.in or your nearest CSC center.', 'Select "New Farmer Registration" and verify Aadhaar with OTP.', 'Fill land details and upload ownership proof.', 'Complete e-KYC to start receiving installments.']
+        },
+        {
+            id: 'pmfby',
+            title: 'PM Fasal Bima Yojana',
+            provider: 'Central Govt',
+            level: 'Central',
+            states: ['All'],
+            category: 'Insurance',
+            benefit: 'Full Crop Insurance',
+            eligibility: 'All Farmers (Loanee & Non-Loanee)',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Seasonal (Kharif / Rabi)',
+            helpline: '14447',
+            link: 'https://pmfby.gov.in/',
+            details: 'Low-premium crop insurance (2% Kharif, 1.5% Rabi, 5% commercial crops) covering natural calamities, pests, and post-harvest losses.',
+            docs: ['Aadhaar Card', 'Land Records / Tenancy Agreement', 'Sowing Certificate', 'Bank Account Details'],
+            steps: ['Register at pmfby.gov.in, bank branch, or CSC before season cut-off.', 'Select your state, district, and notified crop.', 'Pay the farmer share of the premium.', 'Report any crop loss within 72 hours via the Crop Insurance App or helpline 14447.']
+        },
+        {
+            id: 'kcc',
+            title: 'Kisan Credit Card (KCC)',
+            provider: 'Banks / NABARD',
+            level: 'Central',
+            states: ['All'],
+            category: 'Loans / Credit',
+            benefit: 'Low-Interest Crop Loans (4%*)',
+            eligibility: 'Owner Cultivators, Tenant Farmers & SHGs',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '18001801551',
+            link: 'https://www.myscheme.gov.in/schemes/kcc',
+            details: 'Short-term credit for seeds, fertilizers, pesticides, and harvest costs with 3% interest subvention for prompt repayment.',
+            docs: ['KCC Application Form', 'Aadhaar & PAN / ID Proof', 'Land Documents / Lease Agreement', '2 Passport Photos'],
+            steps: ['Download or collect the KCC form from your bank branch.', 'Submit ID, land/lease documents, and crop plan.', 'Bank verifies eligibility and sanctions credit limit.', 'Receive KCC card for seasonal withdrawals and repayments.']
+        },
+        {
+            id: 'pm-kusum',
+            title: 'PM-KUSUM Solar Pump Scheme',
+            provider: 'MNRE',
+            level: 'Central',
+            states: ['All'],
+            category: 'Solar / Subsidies',
+            benefit: 'Up to 60% Solar Subsidy',
+            eligibility: 'Individual Farmers, FPOs & Panchayats',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Subsidy Open',
+            helpline: '18001803333',
+            link: 'https://pmkusum.mnre.gov.in/',
+            details: 'Subsidies for installing standalone solar agriculture pumps (up to 7.5 HP) and solarizing existing grid-connected irrigation pumps.',
+            docs: ['Aadhaar Card', 'Land Ownership Papers', 'Bank Account Passbook', 'Existing Electricity Bill (if solarizing)'],
+            steps: ['Apply on your state renewable energy nodal portal linked from pmkusum.mnre.gov.in.', 'Choose pump capacity and approved vendor.', 'Pay farmer contribution share after approval.', 'Vendor installs pump and subsidy is settled automatically.']
+        },
+        {
+            id: 'smam',
+            title: 'Agri Mechanization (SMAM) Subsidy',
+            provider: 'Ministry of Agriculture',
+            level: 'Central',
+            states: ['All'],
+            category: 'Equipment',
+            benefit: '40%–50% Machinery Subsidy',
+            eligibility: 'Small, Marginal & Women Farmers',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Subsidy Open',
+            helpline: '18001801551',
+            link: 'https://agrimachinery.nic.in/',
+            details: 'Subsidies on tractors, power tillers, sprayers, rotavators, drones, and custom hiring centers to reduce labor cost.',
+            docs: ['Aadhaar Card', 'Land Record', 'Bank Passbook', 'Caste Certificate (if SC/ST)'],
+            steps: ['Register on agrimachinery.nic.in as an individual farmer.', 'Select the approved machine/implement and dealer.', 'Upload documents and wait for district approval.', 'Purchase the machine; subsidy is credited via DBT.']
+        },
+        {
+            id: 'aif',
+            title: 'Agri-Infrastructure Fund (AIF)',
+            provider: 'Central Govt',
+            level: 'Central',
+            states: ['All'],
+            category: 'Loans / Credit',
+            benefit: '3% Interest Subvention Loan',
+            eligibility: 'Farmers, FPOs, Cooperatives & Startups',
+            landSizes: ['medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '18001801551',
+            link: 'https://agriinfra.dac.gov.in/',
+            details: 'Medium-to-long-term debt financing for cold storages, warehouses, grading units, and farm-gate post-harvest assets.',
+            docs: ['Detailed Project Report (DPR)', 'KYC Documents', 'Land / Lease Papers', 'Bank Loan Application'],
+            steps: ['Register on agriinfra.dac.gov.in.', 'Submit project details and DPR online.', 'Select preferred lending bank.', 'Receive sanction and 3% annual interest subvention.']
+        },
+        {
+            id: 'pm-kmy',
+            title: 'PM-Kisan Maandhan (Pension)',
+            provider: 'Central Govt',
+            level: 'Central',
+            states: ['All'],
+            category: 'Pension',
+            benefit: '₹3,000 / month Pension',
+            eligibility: 'Small & Marginal Farmers (18–40 yrs)',
+            landSizes: ['small', 'all'],
+            status: 'Open Year-Round',
+            helpline: '18002676888',
+            link: 'https://maandhan.in/',
+            details: 'Voluntary contributory pension scheme guaranteeing ₹3,000/month pension after age 60, with equal government matching contribution.',
+            docs: ['Aadhaar Card', 'Savings Bank Account / PM-Kisan Account', 'Mobile Number'],
+            steps: ['Visit nearest CSC or maandhan.in self-enrollment.', 'Provide Aadhaar and bank details for auto-debit.', 'Pay small monthly contribution (₹55–₹200 based on age).', 'Download your Kisan Pension Card.']
+        },
+        {
+            id: 'soil-health',
+            title: 'Soil Health Card Scheme',
+            provider: 'Ministry of Agriculture',
+            level: 'Central',
+            states: ['All'],
+            category: 'Equipment',
+            benefit: 'Free Soil Testing & NPK Plan',
+            eligibility: 'All Farmers',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '18001801551',
+            link: 'https://soilhealth.dac.gov.in/',
+            details: 'Provides crop-wise nutrient and fertilizer recommendations based on soil testing of 12 key parameters (NPK, pH, EC, micronutrients).',
+            docs: ['Aadhaar Card', 'Plot / Survey Number', 'Mobile Number'],
+            steps: ['Contact your village agri officer or local soil lab.', 'Submit a soil sample from your plot.', 'Track report status online at soilhealth.dac.gov.in.', 'Follow the recommended fertilizer dosage.']
+        },
+        {
+            id: 'rythu-bharosa',
+            title: 'Indiramma / Rythu Bharosa',
+            provider: 'Telangana Govt',
+            level: 'State',
+            states: ['Telangana'],
+            category: 'Income Support',
+            benefit: '₹12,000 / acre / year',
+            eligibility: 'Cultivating Farmers & Agricultural Families',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'State Scheme',
+            helpline: '18004252515',
+            link: 'https://rythubharosa.telangana.gov.in/',
+            details: 'State investment support assisting farmers with seeds, fertilizers, labor, and cultivation expenses across Kharif and Rabi seasons.',
+            docs: ['Aadhaar Card', 'Pattadar Passbook', 'Bank Account Details', 'Mobile Number'],
+            steps: ['Visit your Mandal Agriculture Extension Officer (AEO) or Rythu Vedika.', 'Verify land/passbook records.', 'Ensure Aadhaar-linked active bank account.', 'Receive direct DBT transfer each season.']
+        },
+        {
+            id: 'annadata-sukhibhava',
+            title: 'Annadata Sukhibhava',
+            provider: 'Andhra Pradesh Govt',
+            level: 'State',
+            states: ['Andhra Pradesh'],
+            category: 'Income Support',
+            benefit: 'Up to ₹20,000 / year*',
+            eligibility: 'Eligible Farmers (including PM-Kisan top-up)',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'State Scheme',
+            helpline: '1902',
+            link: 'https://annadatasukhibhava.ap.gov.in/',
+            details: 'Combined state + PM-Kisan income support deposited into farmers’ accounts in seasonal installments to ease input expenses.',
+            docs: ['Aadhaar Card', 'Webland / Land Record', 'NPCI-linked Bank Account', 'Rice Card (if applicable)'],
+            steps: ['Check status at your village secretariat (Rythu Seva Kendra).', 'Complete e-KYC with biometric/OTP.', 'Ensure NPCI mapping in your bank account.', 'Track installment payout on the portal.']
+        },
+        {
+            id: 'namo-shetkari',
+            title: 'Namo Shetkari Mahasanman Nidhi',
+            provider: 'Maharashtra Govt',
+            level: 'State',
+            states: ['Maharashtra'],
+            category: 'Income Support',
+            benefit: '₹6,000 / year (State Top-up)',
+            eligibility: 'PM-Kisan Registered Maharashtra Farmers',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'State Scheme',
+            helpline: '18001208040',
+            link: 'https://mahadbt.maharashtra.gov.in/',
+            details: 'Additional ₹6,000 annual state grant on top of PM-Kisan (₹12,000 combined per year) paid in three installments.',
+            docs: ['PM-Kisan Registration ID', 'Aadhaar Card', '7/12 Land Extract', 'Bank Account'],
+            steps: ['Keep your PM-Kisan registration & e-KYC active.', 'Verify 7/12 land record linkage.', 'Check eligibility status on MahaDBT portal.', 'Installments credit automatically to your bank.']
+        },
+        {
+            id: 'raitha-vidya-nidhi',
+            title: 'Karnataka Raitha Siri / Krishi Bhagya',
+            provider: 'Karnataka Govt',
+            level: 'State',
+            states: ['Karnataka'],
+            category: 'Solar / Subsidies',
+            benefit: 'Farm Pond & Micro-Irrigation Subsidy',
+            eligibility: 'Rainfed & Small Farmers in Karnataka',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'State Scheme',
+            helpline: '18004253553',
+            link: 'https://raitamitra.karnataka.gov.in/',
+            details: 'Provides major subsidies for farm ponds, polyhouses, diesel/solar pump sets, and drip/sprinkler irrigation for dryland farming.',
+            docs: ['FRUITS ID / FID', 'Aadhaar Card', 'RTC (Pahani) Land Record', 'Bank Passbook'],
+            steps: ['Create/verify your FRUITS ID at your Raitha Samparka Kendra.', 'Apply online via KKisan / Raita Mitra portal.', 'Await field verification by the agriculture officer.', 'Receive subsidy after asset installation.']
+        },
+        {
+            id: 'pm-rkvy-tn',
+            title: 'TN Micro Irrigation Subsidy',
+            provider: 'Tamil Nadu Govt',
+            level: 'State',
+            states: ['Tamil Nadu'],
+            category: 'Solar / Subsidies',
+            benefit: 'Up to 100% Drip Subsidy (Small)',
+            eligibility: 'Small/Marginal Farmers (75% for Others)',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Subsidy Open',
+            helpline: '18004251660',
+            link: 'https://tnhorticulture.tn.gov.in/',
+            details: 'Dramatically reduces water use and boosts yield with up to 100% subsidy on drip and sprinkler irrigation kits for small farmers.',
+            docs: ['Chitta / Adangal Land Extract', 'FMB Sketch', 'Aadhaar Card', 'Passport Photo'],
+            steps: ['Register on tnhorticulture.tn.gov.in or visit Uzhavan app.', 'Choose empaneled micro-irrigation company.', 'Upload land documents and get field inspection.', 'Install system with subsidized payment.']
+        },
+        {
+            id: 'kalia-odisha',
+            title: 'CM-Kisan (formerly KALIA)',
+            provider: 'Odisha Govt',
+            level: 'State',
+            states: ['Odisha'],
+            category: 'Income Support',
+            benefit: '₹4,000 / year + Landless Aid',
+            eligibility: 'Small, Marginal & Landless Agri Families',
+            landSizes: ['tenant', 'small', 'all'],
+            status: 'State Scheme',
+            helpline: '18005721122',
+            link: 'https://cmkisan.odisha.gov.in/',
+            details: 'Financial assistance for cultivation inputs to small farmers and livelihood support for landless agricultural households.',
+            docs: ['Aadhaar Card', 'Ration Card', 'Bank Account Details', 'Land Record (if owner)'],
+            steps: ['Visit cmkisan.odisha.gov.in or Mo Seba Kendra.', 'Check beneficiary status or submit new application.', 'Verify Aadhaar & bank account mapping.', 'Receive direct benefit transfer seasonally.']
+        },
+        {
+            id: 'up-kisan-yojana',
+            title: 'UP Agriculture Mechanization & Seed Subsidy',
+            provider: 'Uttar Pradesh Govt',
+            level: 'State',
+            states: ['Uttar Pradesh'],
+            category: 'Equipment',
+            benefit: 'Up to 50% Seed & Tool Subsidy',
+            eligibility: 'UP Registered Farmers',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Seasonal',
+            helpline: '18001801551',
+            link: 'https://agriculture.up.gov.in/',
+            details: 'Subsidies on certified seeds, sprayers, solar fencing, and farm implements delivered directly through UP Agriculture DBT.',
+            docs: ['Kisan Panjikaran (UP DBT ID)', 'Aadhaar Card', 'Khatauni Land Record', 'Bank Passbook'],
+            steps: ['Register at agriculture.up.gov.in to get your UP DBT ID.', 'Book seed/equipment token during the open window.', 'Purchase from authorized store or government center.', 'Subsidy transfers directly to your bank account.']
+        },
+        {
+            id: 'punjab-dsr',
+            title: 'Punjab Direct Seeding of Rice (DSR)',
+            provider: 'Punjab Govt',
+            level: 'State',
+            states: ['Punjab'],
+            category: 'Solar / Subsidies',
+            benefit: '₹1,500 / acre Incentive',
+            eligibility: 'Punjab Paddy Farmers Using DSR',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Seasonal (Kharif)',
+            helpline: '18001801551',
+            link: 'https://agrimachinerypb.com/',
+            details: 'Financial incentive per acre to promote direct seeding of rice, saving groundwater and reducing transplanting labor cost.',
+            docs: ['Aadhaar Card', 'Land Record (Jamabandi)', 'Bank Account Details', 'DSR Field Verification'],
+            steps: ['Register on agrimachinerypb.com before sowing.', 'Enter plot details and area under DSR.', 'Agriculture officer verifies the field.', 'Incentive is credited via DBT to your bank.']
+        },
+        {
+            id: 'gujarat-ikhedut',
+            title: 'i-Khedut Portal Agri Subsidies',
+            provider: 'Gujarat Govt',
+            level: 'State',
+            states: ['Gujarat'],
+            category: 'Equipment',
+            benefit: 'Up to 50% Equipment & Input Subsidy',
+            eligibility: 'Registered Gujarat Farmers',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Subsidy Open',
+            helpline: '18001801551',
+            link: 'https://ikhedut.gujarat.gov.in/',
+            details: 'Single-window portal for subsidies on tractors, tarpaulins, drip irrigation, seeds, horticulture, and farm mechanization in Gujarat.',
+            docs: ['Aadhaar Card', '7/12 & 8A Land Extract', 'Bank Passbook', 'Ration Card'],
+            steps: ['Visit ikhedut.gujarat.gov.in and choose your scheme.', 'Submit online application with land details.', 'Print signed form and submit to Gram Sevak/taluka office.', 'Receive DBT subsidy after verification.']
+        },
+        {
+            id: 'mp-kisan-kalyan',
+            title: 'Mukhyamantri Kisan Kalyan Yojana',
+            provider: 'Madhya Pradesh Govt',
+            level: 'State',
+            states: ['Madhya Pradesh'],
+            category: 'Income Support',
+            benefit: '₹6,000 / year (State Top-up)',
+            eligibility: 'PM-Kisan Eligible MP Farmers',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'State Scheme',
+            helpline: '181',
+            link: 'https://saara.mp.gov.in/',
+            details: 'State income support paid in addition to PM-Kisan, giving Madhya Pradesh farmers a combined ₹12,000 annual benefit.',
+            docs: ['Aadhaar Card', 'Samagra ID', 'PM-Kisan Registration', 'Khasra/Khatauni Land Record'],
+            steps: ['Ensure PM-Kisan registration and e-KYC are active.', 'Link Samagra ID with land records on SAARA portal.', 'Patwari verifies eligibility digitally.', 'Installments transfer directly via DBT.']
+        },
+        {
+            id: 'rajasthan-tarbandi',
+            title: 'Rajasthan Tarbandi (Farm Fencing)',
+            provider: 'Rajasthan Govt',
+            level: 'State',
+            states: ['Rajasthan'],
+            category: 'Equipment',
+            benefit: '50%–70% Fencing Subsidy (up to ₹48,000)',
+            eligibility: 'Farmers in Rajasthan (min 0.5–1.5 ha)',
+            landSizes: ['small', 'medium', 'all'],
+            status: 'Subsidy Open',
+            helpline: '18001806127',
+            link: 'https://rajkisan.rajasthan.gov.in/',
+            details: 'Subsidy for barbed-wire farm fencing to protect standing crops from stray animals and wildlife.',
+            docs: ['Jan Aadhaar Card', 'Jamabandi Land Copy', 'Bank Passbook', 'Field Map (Naksha)'],
+            steps: ['Register on rajkisan.rajasthan.gov.in using Jan Aadhaar.', 'Apply under Tarbandi subsidy category.', 'Await technical sanction and complete fencing.', 'Upload geo-tagged photo for DBT subsidy payout.']
+        },
+        {
+            id: 'haryana-mfmb',
+            title: 'Meri Fasal Mera Byora (MFMB)',
+            provider: 'Haryana Govt',
+            level: 'State',
+            states: ['Haryana'],
+            category: 'Income Support',
+            benefit: 'MSP Procurement + Crop Subsidies',
+            eligibility: 'All Haryana Cultivators',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Seasonal (Kharif / Rabi)',
+            helpline: '18001802117',
+            link: 'https://fasal.haryana.gov.in/',
+            details: 'Unified crop registration gateway enabling MSP sale, Bhavantar Bharpayee compensation, seed/machinery subsidies, and disaster relief.',
+            docs: ['Parivar Pehchan Patra (PPP)', 'Aadhaar Card', 'Land Record (Khasra)', 'Bank Passbook'],
+            steps: ['Visit fasal.haryana.gov.in and log in with PPP/mobile OTP.', 'Enter land and sown crop details for the season.', 'Confirm mandi preference for MSP procurement.', 'Access subsidies and compensation automatically.']
+        },
+        {
+            id: 'kerala-karshaka',
+            title: 'Kerala Karshaka Pension & Subhiksha',
+            provider: 'Kerala Govt',
+            level: 'State',
+            states: ['Kerala'],
+            category: 'Pension',
+            benefit: '₹1,600 / month Pension + Support',
+            eligibility: 'Registered Kerala Farmers (60+ yrs)',
+            landSizes: ['tenant', 'small', 'all'],
+            status: 'State Scheme',
+            helpline: '18004251661',
+            link: 'https://keralaagriculture.gov.in/',
+            details: 'Monthly welfare pension and cultivation support through Krishi Bhavans to boost food security and farmer livelihoods in Kerala.',
+            docs: ['Aadhaar Card', 'Krishi Bhavan Registration', 'Bank Account Passbook', 'Age Proof'],
+            steps: ['Register at your local Krishi Bhavan.', 'Submit pension or input-support application.', 'Verify bank and Aadhaar details.', 'Receive monthly pension or seasonal aid via DBT.']
+        },
+        {
+            id: 'wb-krishak-bandhu',
+            title: 'Krishak Bandhu Scheme',
+            provider: 'West Bengal Govt',
+            level: 'State',
+            states: ['West Bengal'],
+            category: 'Income Support',
+            benefit: '₹4,000–₹10,000 / year + Life Cover',
+            eligibility: 'Farmers & Sharecroppers (18–60 yrs)',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '8336957370',
+            link: 'https://krishakbandhu.wb.gov.in/',
+            details: 'Annual cultivation grant paid in two installments (Kharif & Rabi) plus ₹2 lakh death benefit coverage for eligible farmer families.',
+            docs: ['Voter ID & Aadhaar Card', 'RoR / Land Record (or Bargadar proof)', 'Bank Passbook', 'Passport Photo'],
+            steps: ['Apply at Duare Sarkar camp or local Block Agri Office.', 'Submit ID, land/sharecropper proof, and bank details.', 'Track status online at krishakbandhu.wb.gov.in.', 'Receive seasonal installments directly.']
+        },
+        {
+            id: 'bihar-diesel-input',
+            title: 'Bihar Diesel & Krishi Input Subsidy',
+            provider: 'Bihar Govt',
+            level: 'State',
+            states: ['Bihar'],
+            category: 'Solar / Subsidies',
+            benefit: '₹75 / L Diesel Subsidy + Relief',
+            eligibility: 'Bihar Registered Farmers',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Seasonal',
+            helpline: '18001801551',
+            link: 'https://dbtagriculture.bihar.gov.in/',
+            details: 'Subsidy on diesel used for irrigation during deficit rainfall and input relief grants during droughts or floods.',
+            docs: ['Bihar DBT Farmer Reg ID', 'Aadhaar Card', 'Diesel Purchase Receipt', 'Land Receipt / LPC'],
+            steps: ['Register at dbtagriculture.bihar.gov.in.', 'Select Diesel Subsidy or Input Relief.', 'Upload computerised diesel receipt and plot details.', 'Subsidy is credited directly to your Aadhaar-linked bank.']
+        },
+        {
+            id: 'digital-agri',
+            title: 'Digital Agriculture Mission',
+            provider: 'Ministry of Agriculture',
+            level: 'Central',
+            states: ['All'],
+            category: 'Equipment',
+            benefit: 'Farmer ID & Advisory Access',
+            eligibility: 'All Farmers',
+            landSizes: ['tenant', 'small', 'medium', 'all'],
+            status: 'Open Year-Round',
+            helpline: '18001801551',
+            link: 'https://agriwelfare.gov.in/',
+            details: 'Unified digital registry giving farmers a verifiable Farmer ID (AgriStack) for paperless access to loans, insurance, and schemes.',
+            docs: ['Aadhaar Card', 'Mobile Number', 'Land Record Details'],
+            steps: ['Visit your local camp/CSC or state AgriStack portal.', 'Complete Aadhaar e-KYC and link land plots.', 'Receive your unique digital Farmer ID.', 'Use it across PMFBY, KCC, and subsidy portals.']
+        }
+    ];
+
+    res.json(schemes);
 });
 
 app.get('/api/outbreaks', (req, res) => {
@@ -651,12 +1428,16 @@ app.post('/api/auth/reset-password-phone', async (req, res) => {
         // 2. Extract the phone number from the token
         const tokenPhone = decodedToken.phone_number || '';
         
-        // Normalize phone numbers to make sure they match
-        const cleanTokenPhone = tokenPhone.replace(/\D/g, '');
-        const cleanRequestedPhone = phone.replace(/\D/g, '');
+        // Normalize phone numbers to last 10 digits and verify exact match
+        const cleanTokenPhone = tokenPhone.replace(/\D/g, '').slice(-10);
+        const cleanRequestedPhone = String(phone).replace(/\D/g, '').slice(-10);
 
-        if (!cleanTokenPhone.endsWith(cleanRequestedPhone)) {
+        if (cleanRequestedPhone.length !== 10 || cleanTokenPhone.length !== 10 || cleanTokenPhone !== cleanRequestedPhone) {
             return res.status(400).json({ error: "Verification token does not match the provided phone number." });
+        }
+
+        if (typeof newPassword !== 'string' || newPassword.length < 6) {
+            return res.status(400).json({ error: "Password must be at least 6 characters long." });
         }
 
         // 3. Find the user with the shadow email (phone@farmer.com)
@@ -768,7 +1549,7 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
     }
 
     try {
-        const cleanPhone = phone.replace(/\D/g, '');
+        const cleanPhone = String(phone).replace(/\D/g, '').slice(-10);
         if (cleanPhone.length !== 10) {
             return res.status(400).json({ error: "Please enter a valid 10-digit phone number." });
         }
@@ -776,9 +1557,8 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
         const shadowEmail = `${cleanPhone}@farmer.com`;
 
         // 1. Verify user exists
-        let userRecord;
         try {
-            userRecord = await admin.auth().getUserByEmail(shadowEmail);
+            await admin.auth().getUserByEmail(shadowEmail);
         } catch (err) {
             if (err.code === 'auth/user-not-found') {
                 return res.status(404).json({ error: "No account found with this phone number." });
@@ -792,16 +1572,21 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
         // 3. Send SMS containing the link
         await sendResetLinkSMS(cleanPhone, resetLink);
 
-        // Return dev link if no SMS API is configured to assist testing
-        let devLink = null;
-        if (!process.env.FAST2SMS_API_KEY && (!process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_AUTH_TOKEN)) {
-            devLink = resetLink;
+        // Only expose reset link in non-production local dev when no real SMS gateway is configured
+        const hasRealSMS = (process.env.FAST2SMS_API_KEY && !process.env.FAST2SMS_API_KEY.includes('YOUR_')) ||
+            (process.env.TWILIO_ACCOUNT_SID && !process.env.TWILIO_ACCOUNT_SID.includes('YOUR_') &&
+             process.env.TWILIO_AUTH_TOKEN && !process.env.TWILIO_AUTH_TOKEN.includes('YOUR_') &&
+             process.env.TWILIO_PHONE_NUMBER && !process.env.TWILIO_PHONE_NUMBER.includes('YOUR_'));
+        const devLink = (process.env.NODE_ENV !== 'production' && !hasRealSMS) ? resetLink : null;
+
+        if (process.env.NODE_ENV === 'production' && !hasRealSMS) {
+            return res.status(503).json({ error: "SMS reset service is not configured. Please use email reset or contact support." });
         }
 
-        return res.json({ 
-            success: true, 
+        return res.json({
+            success: true,
             message: "Reset link sent via SMS.",
-            devLink
+            ...(devLink ? { devLink } : {})
         });
     } catch (err) {
         console.error("Forgot password phone error:", err);
@@ -809,5 +1594,16 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
     }
 });
 
-app.listen(port, () => console.log(`Server v1.4.0 running on ${port}`));
+// JSON error handler (e.g., multer file filter / size errors)
+app.use((err, req, res, next) => {
+    if (err instanceof multer.MulterError) {
+        return res.status(400).json({ error: err.message });
+    }
+    if (err) {
+        return res.status(400).json({ error: err.message || 'Internal Server Error' });
+    }
+    next();
+});
+
+app.listen(port, () => console.log(`Server v1.4.1 running on ${port}`));
 

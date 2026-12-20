@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CloudSun, Droplets, Wind, Thermometer, MapPin, Search, Loader2, Navigation, CheckCircle, AlertTriangle, X, Info } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
@@ -18,58 +18,7 @@ const Weather = () => {
         setTimeout(() => setStatus({ show: false, message: '', type: 'error' }), 8000);
     };
 
-    useEffect(() => {
-        const CACHE_EXPIRY = 6 * 60 * 60 * 1000; // 6 Hours
-        let isManual = false;
-
-        // 1. Load from Cache
-        try {
-            const cachedW = localStorage.getItem('cached_weather');
-            const cachedL = localStorage.getItem('cached_location');
-            const cacheTime = localStorage.getItem('weather_cache_time');
-
-            if (cachedW && cachedL) {
-                const loc = JSON.parse(cachedL);
-                const weatherData = JSON.parse(cachedW);
-                const isStale = !cacheTime || (Date.now() - parseInt(cacheTime)) > CACHE_EXPIRY;
-
-                if (loc.city) loc.city = cleanLocationName(loc.city);
-                if (weatherData.name) weatherData.name = cleanLocationName(weatherData.name);
-
-                setWeather(weatherData);
-                setLocation(loc);
-                setLoading(false);
-
-                // If cache is extremely fresh (less than 10 mins), don't trigger auto-detect immediately
-                const isVeryFresh = cacheTime && (Date.now() - parseInt(cacheTime)) < 10 * 60 * 1000;
-                if (isVeryFresh) return;
-            }
-        } catch (e) { console.error("Cache load failed", e); }
-
-        // 2. Priority Auto-Detect on Refresh/Mount
-        // We no longer return early if isManual. This ensures every page refresh 
-        // attempts to get the 'Current Location' as requested.
-        const triggerAutoDetect = () => {
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    async (position) => {
-                        await fetchWeather(position.coords.latitude, position.coords.longitude);
-                    },
-                    async (error) => {
-                        console.log("Geolocation error, using IP fallback:", error);
-                        await fetchWeather();
-                    },
-                    { timeout: 15000, enableHighAccuracy: true, maximumAge: 30000 }
-                );
-            } else {
-                fetchWeather();
-            }
-        };
-
-        triggerAutoDetect();
-    }, []);
-
-    const fetchWeather = async (lat, lon, locationOverride = null) => {
+    const fetchWeather = useCallback(async (lat, lon, locationOverride = null) => {
         try {
             setLoading(true);
             const data = await getWeather(lat, lon, Date.now());
@@ -81,7 +30,7 @@ const Weather = () => {
             } else {
                 const cityName = data.name && data.name !== 'Your Location' && data.name !== 'Unknown'
                     ? data.name
-                    : (location.city !== 'Loading...' && location.city !== 'Detecting...' ? location.city : 'Your Location');
+                    : 'Your Location';
 
                 loc = {
                     city: cityName,
@@ -105,17 +54,16 @@ const Weather = () => {
                 setWeather({
                     main: { temp: 28, humidity: 64, feels_like: 30 },
                     weather: [{ main: t('cloudy'), description: t('offline') }],
-                    wind: { speed: 12 },
+                    wind: { speed: 3.3 },
                     name: locationOverride.city
                 });
                 setLocation(fallback);
                 localStorage.setItem('cached_location', JSON.stringify(fallback));
             } else {
-                // Initial Load Fail fallback
                 setWeather({
                     main: { temp: 28, humidity: 64, feels_like: 30 },
                     weather: [{ main: t('cloudy'), description: t('networkError') }],
-                    wind: { speed: 12 },
+                    wind: { speed: 3.3 },
                     name: 'Guntur'
                 });
                 setLocation({ city: 'Guntur', region: 'Andhra Pradesh', isManual: false });
@@ -123,7 +71,53 @@ const Weather = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [t]);
+
+    useEffect(() => {
+        // 1. Load from Cache
+        try {
+            const cachedW = localStorage.getItem('cached_weather');
+            const cachedL = localStorage.getItem('cached_location');
+            const cacheTime = localStorage.getItem('weather_cache_time');
+
+            if (cachedW && cachedL) {
+                const loc = JSON.parse(cachedL);
+                const weatherData = JSON.parse(cachedW);
+
+                if (loc.city) loc.city = cleanLocationName(loc.city);
+                if (weatherData.name) weatherData.name = cleanLocationName(weatherData.name);
+
+                setWeather(weatherData);
+                setLocation(loc);
+                setLoading(false);
+
+                const isVeryFresh = cacheTime && (Date.now() - parseInt(cacheTime, 10)) < 10 * 60 * 1000;
+                if (isVeryFresh) return;
+            }
+        } catch (e) { console.error("Cache load failed", e); }
+
+        // 2. Priority Auto-Detect on Refresh/Mount
+        const triggerAutoDetect = () => {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    async (position) => {
+                        await fetchWeather(position.coords.latitude, position.coords.longitude);
+                    },
+                    async (error) => {
+                        console.log("Geolocation error, using IP fallback:", error);
+                        await fetchWeather();
+                    },
+                    { timeout: 15000, enableHighAccuracy: true, maximumAge: 30000 }
+                );
+            } else {
+                fetchWeather();
+            }
+        };
+
+        triggerAutoDetect();
+    }, [fetchWeather]);
+
+    const windSpeedKmh = weather?.wind?.speed != null ? Math.round(weather.wind.speed * 3.6) : 0;
 
     const handleSearch = async (e) => {
         e.preventDefault();
@@ -378,7 +372,7 @@ const Weather = () => {
                                 </div>
                                 <div>
                                     <p className="text-xs font-black uppercase tracking-widest opacity-60 mb-2">{t('windLabel')}</p>
-                                    <div className="flex items-center gap-2 text-2xl font-bold"><Wind /> {weather?.wind?.speed || '--'} km/h</div>
+                                    <div className="flex items-center gap-2 text-2xl font-bold"><Wind /> {weather?.wind?.speed != null ? windSpeedKmh : '--'} km/h</div>
                                 </div>
                                 <div>
                                     <p className="text-xs font-black uppercase tracking-widest opacity-60 mb-2">{t('feelsLike')}</p>
@@ -403,11 +397,11 @@ const Weather = () => {
                         <h3 className="text-2xl font-black text-slate-900">{t('fiveDayOutlook')}</h3>
                         <div className="space-y-6">
                             {[
-                                { day: t('tomorrow'), temp: `${(weather?.main?.temp || 28) + 1}°`, icon: <CloudSun size={20} className="text-yellow-500" />, condition: t('sunny') },
-                                { day: t('day2'), temp: `${(weather?.main?.temp || 28) - 1}°`, icon: <Droplets size={20} className="text-blue-500" />, condition: t('showers') },
-                                { day: t('day3'), temp: `${(weather?.main?.temp || 28) + 2}°`, icon: <Thermometer size={20} className="text-red-500" />, condition: t('hot') },
-                                { day: t('day4'), temp: `${(weather?.main?.temp || 28)}°`, icon: <CloudSun size={20} className="text-slate-400" />, condition: t('cloudy') },
-                                { day: t('day5'), temp: `${(weather?.main?.temp || 28)}°`, icon: <CloudSun size={20} className="text-slate-400" />, condition: t('cloudy') },
+                                { day: t('tomorrow'), temp: `${Math.round((weather?.main?.temp ?? 28) + 1)}°`, icon: <CloudSun size={20} className="text-yellow-500" />, condition: t('sunny') },
+                                { day: t('day2'), temp: `${Math.round((weather?.main?.temp ?? 28) - 1)}°`, icon: <Droplets size={20} className="text-blue-500" />, condition: t('showers') },
+                                { day: t('day3'), temp: `${Math.round((weather?.main?.temp ?? 28) + 2)}°`, icon: <Thermometer size={20} className="text-red-500" />, condition: t('hot') },
+                                { day: t('day4'), temp: `${Math.round(weather?.main?.temp ?? 28)}°`, icon: <CloudSun size={20} className="text-slate-400" />, condition: t('cloudy') },
+                                { day: t('day5'), temp: `${Math.round(weather?.main?.temp ?? 28)}°`, icon: <CloudSun size={20} className="text-slate-400" />, condition: t('cloudy') },
                             ].map((d, i) => (
                                 <div key={i} className="flex justify-between items-center group cursor-default">
                                     <span className="font-bold text-slate-500 w-24 group-hover:text-primary transition-colors">{d.day}</span>
@@ -447,15 +441,15 @@ const Weather = () => {
                         <div className="flex items-center justify-between p-6 bg-slate-50 rounded-3xl border border-slate-100">
                             <div className="space-y-1">
                                 <span className="text-[10px] font-black uppercase text-slate-400">{t('currentRating')}</span>
-                                <h5 className={`text-2xl font-black ${(weather?.wind?.speed > 15 || weather?.weather?.[0]?.main === 'Rain') ? 'text-red-600' :
-                                    (weather?.wind?.speed > 10 || weather?.main?.temp > 35) ? 'text-orange-500' : 'text-emerald-600'
+                                <h5 className={`text-2xl font-black ${(windSpeedKmh > 15 || weather?.weather?.[0]?.main === 'Rain') ? 'text-red-600' :
+                                    (windSpeedKmh > 10 || weather?.main?.temp > 35) ? 'text-orange-500' : 'text-emerald-600'
                                     }`}>
-                                    {(weather?.wind?.speed > 15 || weather?.weather?.[0]?.main === 'Rain') ? t('forbidden') :
-                                        (weather?.wind?.speed > 10 || weather?.main?.temp > 35) ? t('risky') : t('optimal')}
+                                    {(windSpeedKmh > 15 || weather?.weather?.[0]?.main === 'Rain') ? t('forbidden') :
+                                        (windSpeedKmh > 10 || weather?.main?.temp > 35) ? t('risky') : t('optimal')}
                                 </h5>
                             </div>
-                            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white ${(weather?.wind?.speed > 15 || weather?.weather?.[0]?.main === 'Rain') ? 'bg-red-600' :
-                                (weather?.wind?.speed > 10 || weather?.main?.temp > 35) ? 'bg-orange-500' : 'bg-emerald-600'
+                            <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white ${(windSpeedKmh > 15 || weather?.weather?.[0]?.main === 'Rain') ? 'bg-red-600' :
+                                (windSpeedKmh > 10 || weather?.main?.temp > 35) ? 'bg-orange-500' : 'bg-emerald-600'
                                 }`}>
                                 <CheckCircle size={24} />
                             </div>
@@ -463,8 +457,8 @@ const Weather = () => {
 
                         <ul className="space-y-3">
                             <li className="flex items-center gap-3 text-sm font-bold text-slate-600">
-                                <div className={`w-2 h-2 rounded-full ${weather?.wind?.speed < 10 ? 'bg-green-500' : 'bg-red-500'}`} />
-                                {t('windSpeedLabel')}: {weather?.wind?.speed || 0} km/h {weather?.wind?.speed < 10 ? `(${t('safe')})` : `(${t('driftRisk')})`}
+                                <div className={`w-2 h-2 rounded-full ${windSpeedKmh < 10 ? 'bg-green-500' : 'bg-red-500'}`} />
+                                {t('windSpeedLabel')}: {windSpeedKmh} km/h {windSpeedKmh < 10 ? `(${t('safe')})` : `(${t('driftRisk')})`}
                             </li>
                             <li className="flex items-center gap-3 text-sm font-bold text-slate-600">
                                 <div className={`w-2 h-2 rounded-full ${weather?.main?.temp < 35 ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -524,10 +518,10 @@ const Weather = () => {
                             if (!weather) return t('loadingAdvice');
                             const temp = weather.main?.temp || 0;
                             const humidity = weather.main?.humidity || 0;
-                            const wind = weather.wind?.speed || 0;
+                            const wind = windSpeedKmh;
                             const condition = weather.weather?.[0]?.main?.toLowerCase() || '';
 
-                            if (condition.includes('Rain') || condition.includes('Drizzle')) return t('RainRisk');
+                            if (condition.includes('rain') || condition.includes('drizzle')) return t('RainRisk');
                             if (wind > 20) return t('WindRisk');
                             if (temp > 35) return t('HighTempRisk');
                             if (temp < 10) return t('LowTempRisk');

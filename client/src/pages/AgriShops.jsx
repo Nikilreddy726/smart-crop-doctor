@@ -33,7 +33,7 @@ const AgriShops = () => {
                 ]);
                 if (shopsData?.length > 0) setShops(shopsData);
                 if (productsData?.length > 0) setProducts(productsData);
-            } catch (error) {
+            } catch {
                 console.log("Marketplace API not reachable, using localized fallbacks");
             } finally {
                 setLoading(false);
@@ -108,7 +108,7 @@ const AgriShops = () => {
                                         <Star size={14} className="text-amber-500 fill-amber-500" />
                                         <span className="text-sm font-black text-slate-900">{shop.rating}</span>
                                     </div>
-                                    <div className={`px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider shadow-xl ${shop.status === t('openNow') ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'
+                                    <div className={`px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-wider shadow-xl ${(shop.status === 'Open Now' || shop.status === t('openNow')) ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'
                                         }`}>
                                         {shop.status}
                                     </div>
@@ -135,10 +135,20 @@ const AgriShops = () => {
                                     ))}
                                 </div>
 
-                                <button className="w-full py-4 md:py-5 bg-indigo-50 text-indigo-600 rounded-[2rem] font-black text-[11px] uppercase tracking-widest flex items-center justify-center gap-3 group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-indigo-100 group-hover:shadow-indigo-200 shadow-xl">
-                                    <Phone size={18} />
-                                    {t('instantContact')}
-                                </button>
+                                {shop.phone ? (
+                                    <a
+                                        href={`tel:${shop.phone}`}
+                                        className="w-full py-4 md:py-5 bg-indigo-50 text-indigo-600 rounded-[2rem] font-black text-[11px] uppercase tracking-widest flex items-center justify-center gap-3 group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-indigo-100 group-hover:shadow-indigo-200 shadow-xl"
+                                    >
+                                        <Phone size={18} />
+                                        {t('instantContact')}
+                                    </a>
+                                ) : (
+                                    <button className="w-full py-4 md:py-5 bg-indigo-50 text-indigo-600 rounded-[2rem] font-black text-[11px] uppercase tracking-widest flex items-center justify-center gap-3 group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-indigo-100 group-hover:shadow-indigo-200 shadow-xl">
+                                        <Phone size={18} />
+                                        {t('instantContact')}
+                                    </button>
+                                )}
                             </div>
                         </motion.div>
                     ))}

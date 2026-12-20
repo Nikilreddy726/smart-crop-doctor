@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { History as HistoryIcon, Download, Search, Filter, ArrowRight, ExternalLink, Loader2, Trash2, X } from 'lucide-react';
+import { Download, Search, Filter, ArrowRight, ExternalLink, Loader2, Trash2, X } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
-import { getHistory, deletePrediction } from '../services/api';
+import { getHistory, deletePrediction, normalizeConfidencePct } from '../services/api';
 
-const ImageWithFallback = ({ src, alt, crop, disease, severity, onClick }) => {
+const ImageWithFallback = ({ src, alt, disease, severity, onClick }) => {
     const [error, setError] = useState(false);
 
     if (error || !src || src.includes('image-not-stored')) {
@@ -37,10 +37,7 @@ const History = () => {
     const [filter, setFilter] = useState('All');
     const [search, setSearch] = useState('');
     const [selectedImage, setSelectedImage] = useState(null);
-
-    useEffect(() => {
-        fetchHistory();
-    }, [user]);
+    const [visibleCount, setVisibleCount] = useState(20);
 
     const getSafeTime = (ts) => {
         if (!ts) return 0;
@@ -50,7 +47,7 @@ const History = () => {
         return isNaN(d.getTime()) ? 0 : d.getTime();
     };
 
-    const fetchHistory = async () => {
+    const fetchHistory = useCallback(async () => {
         // 1. Instant Load Local
         let localData = [];
         try {
@@ -63,7 +60,7 @@ const History = () => {
         } catch (e) { console.error("Local Load Error", e); }
 
         setHistoryItems(localData);
-        setLoading(false); // UI is now visible with local records
+        setLoading(false);
 
         // 2. Background Cloud Sync
         try {
@@ -71,7 +68,7 @@ const History = () => {
             try {
                 const res = await getHistory();
                 cloudData = Array.isArray(res) ? res : [];
-            } catch (e) {
+            } catch {
                 console.log("Cloud sync delayed... switching to background wait.");
             }
 
@@ -84,12 +81,20 @@ const History = () => {
         } catch (err) {
             console.error("Cloud background sync failed", err);
         }
-    };
+    }, [user]);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchHistory();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [fetchHistory]);
 
     const handleDelete = async (id) => {
         try {
             // Check if local
-            if (id.toString().startsWith('local-')) {
+            const idStr = String(id ?? '');
+            if (idStr.startsWith('local-') || idStr.startsWith('local_')) {
                 const storageKey = user ? `local_crop_scans_${user.uid}` : 'local_crop_scans';
                 const localData = JSON.parse(localStorage.getItem(storageKey) || '[]');
                 const filtered = localData.filter(item => item.id !== id);
@@ -126,7 +131,7 @@ const History = () => {
             const date = new Date(timestamp);
             if (isNaN(date.getTime())) return 'Invalid Date';
             return date.toLocaleDateString();
-        } catch (e) {
+        } catch {
             return 'Invalid Date';
         }
     };
@@ -141,7 +146,7 @@ const History = () => {
             const date = new Date(timestamp);
             if (isNaN(date.getTime())) return '--:--';
             return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } catch (e) {
+        } catch {
             return '--:--';
         }
     };
@@ -154,11 +159,13 @@ const History = () => {
 
         if (filter === 'All') return true;
         if (filter === 'Healthy') return item.disease === 'Healthy';
-        if (filter === 'High Severity') return item.severity === 'High';
+        if (filter === 'High Severity') return item.severity === 'High' || item.severity === 'Critical';
         if (filter === 'Issues Detected') return item.disease !== 'Healthy';
 
         return true;
     });
+
+    const visibleItems = filteredItems.slice(0, visibleCount);
 
     return (
         <div className="max-w-6xl mx-auto space-y-12 pb-24">
@@ -229,13 +236,13 @@ const History = () => {
                                 </tr>
                             ) : filteredItems.length > 0 ? (
                                 <AnimatePresence>
-                                    {filteredItems.map((item, idx) => (
+                                    {visibleItems.map((item, idx) => (
                                         <motion.tr
-                                            key={item.id}
+                                            key={item.id || idx}
                                             initial={{ opacity: 0, y: 10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             exit={{ opacity: 0, x: -10 }}
-                                            transition={{ delay: idx * 0.05 }}
+                                            transition={{ delay: Math.min(idx * 0.03, 0.25) }}
                                             className="hover:bg-slate-50/50 transition-colors group"
                                         >
                                             <td className="px-8 py-6">
@@ -243,7 +250,6 @@ const History = () => {
                                                     <ImageWithFallback
                                                         src={item.imageUrl}
                                                         alt={t(item.crop) || item.crop || 'Crop Image'}
-                                                        crop={item.crop}
                                                         disease={item.disease}
                                                         severity={item.severity}
                                                         onClick={(e) => handleViewImage(e, item.imageUrl)}
@@ -253,7 +259,7 @@ const History = () => {
                                                             <span className="text-[10px] font-black text-blue-500 uppercase tracking-wide mb-0.5">{t(item.crop) || item.crop}</span>
                                                         )}
                                                         <span className="font-black text-slate-900">{t(item.disease) || item.disease}</span>
-                                                        <span className="text-[10px] font-bold text-slate-400 uppercase">{t('confidence')}: {(item.confidence * 100).toFixed(1)}%</span>
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase">{t('confidence')}: {(normalizeConfidencePct(item.confidence) ?? 0).toFixed(1)}%</span>
                                                     </div>
                                                 </div>
                                             </td>
@@ -263,7 +269,7 @@ const History = () => {
                                                 {formatTime(item.timestamp)}
                                             </td>
                                             <td className="px-8 py-6">
-                                                <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${item.severity === 'High' ? 'bg-red-50 text-red-700' :
+                                                <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${(item.severity === 'High' || item.severity === 'Critical') ? 'bg-red-50 text-red-700' :
                                                     item.severity === 'None' || item.disease === 'Healthy' ? 'bg-green-50 text-green-700' : 'bg-orange-50 text-orange-700'
                                                     }`}>
                                                     {t(item.severity) || item.severity || t('unknown')}
@@ -318,11 +324,16 @@ const History = () => {
                 </div>
             </div>
 
-            <div className="text-center">
-                <button className="text-primary font-black uppercase tracking-widest text-xs hover:underline flex items-center justify-center gap-2 mx-auto">
-                    {t('loadMore')} <ArrowRight size={14} />
-                </button>
-            </div>
+            {visibleCount < filteredItems.length && (
+                <div className="text-center">
+                    <button
+                        onClick={() => setVisibleCount(c => c + 20)}
+                        className="text-primary font-black uppercase tracking-widest text-xs hover:underline flex items-center justify-center gap-2 mx-auto"
+                    >
+                        {t('loadMore')} <ArrowRight size={14} />
+                    </button>
+                </div>
+            )}
 
             {/* Image Modal */}
             <AnimatePresence>

@@ -437,7 +437,70 @@ const en = {
     ],
     "Improve air circulation": "Improve air circulation",
 
-
+    // Proper English text for Navbar, Dashboard, Community, and Home
+    "farmer": "Farmer",
+    "save": "Save",
+    "share": "Share",
+    "quickShare": "Quick Share",
+    "confidenceScore": "Confidence Score",
+    "noData": "No Data",
+    "startScanning": "Start Scanning",
+    "totalScans": "Total Scans",
+    "aiDiseaseDetection": "AI Disease Detection",
+    "aiDiseaseDetectionDesc": "Identifies 40+ plant diseases with 95% accuracy! Upload a leaf photo to diagnose instantly.",
+    "accuracy95": "95% Accuracy",
+    "expertTreatmentPlans": "Expert Treatment Plans",
+    "expertTreatmentPlansDesc": "Tailored organic and chemical treatment advice verified by agricultural scientists. 🌾",
+    "expertAdvisory": "Expert Advisory",
+    "communityForum": "Community Forum",
+    "communityForumDesc": "Share your experience, discuss problems, and learn together with other farmers. 🗣️",
+    "activeCommunity": "Active Community",
+    "liveConsultations": "Live Consultations",
+    "liveConsultationsDesc": "Get in touch with qualified plant pathologists and agricultural experts in real time. 👨‍⚕️",
+    "realtimeSupport": "Real-time Support",
+    "plantEncyclopedia": "Plant Encyclopedia",
+    "plantEncyclopediaDesc": "Searchable database containing detailed symptoms, preventions, and treatments for 100+ diseases. 📚",
+    "comprehensive": "Comprehensive",
+    "educationalVideos": "Educational Videos",
+    "educationalVideosDesc": "Learn modern organic farming, soil diagnostics, pest management, and cultivation tips. 🎥",
+    "videoLibrary": "Video Library",
+    "historicalTracking": "Historical Tracking",
+    "historicalTrackingDesc": "Monitor plant health over time, view past predictions, and track your recovery rates. 📊",
+    "mlAgriIntel": "ML Agricultural Intelligence",
+    "mlAgriIntelDesc": "Optimized crop yield predictions, soil data analysis, and hyper-local live weather parameters. 🌤️",
+    "smartAnalytics": "Smart Analytics",
+    "advancedAIHealthAnalysis": "Advanced AI Plant Health Analysis",
+    "aiPowered": "AI-Powered",
+    "diseaseDetection": "Disease Detection",
+    "forYourCrops": "For Your Crops 🌿",
+    "heroDesc": "Identify plant diseases early, get verified organic or chemical treatment recommendations instantly, and collaborate with top agricultural specialists. Protect your farm, increase crop yields, and maximize ROI.",
+    "tryAIDiagnosis": "Try AI Diagnosis",
+    "exploreDashboard": "Explore Dashboard",
+    "activeFarmers": "Active Farmers",
+    "accuracyRating": "Accuracy Rating",
+    "coreScanUtility": "Core Scan Utility",
+    "liveScanner": "Live Scanner",
+    "detectedCrop": "Detected Crop",
+    "tomatoLeaf": "Tomato Leaf",
+    "clickToRunDiag": "Click Mockup to Run Diagnostics",
+    "coreFeaturesTitle": "Our Core Features & Services",
+    "coreFeaturesDesc": "Explore the smart tools available in the Smart Crop Doctor ecosystem. Protecting crops and empowering farmers.",
+    "learnMore": "Learn More",
+    "aiWorkflow": "AI Workflow",
+    "howAIWorks": "How Our AI Technology Works 🧠",
+    "aiWorkflowDesc": "From image upload to diagnosis, our advanced AI processes your plant images using state-of-the-art computer vision techniques.",
+    "imgCapture": "Image Capture",
+    "imgCaptureDesc": "Take a clear photo of the affected plant part using your smartphone camera.",
+    "aiProcessing": "AI Processing",
+    "aiProcessingDesc": "Our deep learning model extracts visual features and compares them against our disease database.",
+    "diseaseAnalysis": "Disease Analysis",
+    "diseaseAnalysisDesc": "The AI identifies the disease with confidence scoring and severity assessment.",
+    "expertTreatment": "Expert Treatment",
+    "expertTreatmentDesc": "Receive AI-generated treatment plans validated by agricultural scientists.",
+    "protectFarmYields": "Start protecting your farm yields today! 🌿",
+    "ctaBannerDesc": "Join thousands of farmers already using our local AI crop diagnosis. Instant, precise, and completely offline-capable leaf diagnostics in your pocket.",
+    "tryAINow": "Try AI Diagnosis Now",
+    "talkToPathologists": "Talk to Pathologists",
 };
 
 // 2. Hindi Overrides
@@ -1976,6 +2039,9 @@ const kn = {
 };
 
 const ta = {
+    "fertilizerCalc": "உர கால்குலேட்டர்",
+    "financialTracker": "லாப கண்காணிப்பாளர்",
+    "agriShops": "வேளாண் கடைகள்",
     "mandiTitle": "சந்தை விலை",
     "mandiSubtitle": "இந்தியா முழுவதும் நிகழ்நேர விவசாய சந்தை விலைகள்",
     "searchMandi": "சந்தை அல்லது பயிரைத் தேடுங்கள்...",
@@ -2448,6 +2514,9 @@ const ta = {
 };
 
 const ml = {
+    "fertilizerCalc": "വള കാൽക്കുലേറ്റർ",
+    "financialTracker": "ലാഭ ട്രാക്കർ",
+    "agriShops": "കാർഷിക കടകൾ",
     "mandiTitle": "വിപണി വിലകൾ",
     "mandiSubtitle": "ഇന്ത്യയിലുടനീളമുള്ള തത്സമയ കാർഷിക വിപണി നിരക്കുകൾ",
     "searchMandi": "മാർക്കറ്റോ വിളയോ തിരയുക...",
@@ -2923,68 +2992,156 @@ const ml = {
 // 4. Create Context
 const LanguageContext = createContext();
 
-export const LanguageProvider = ({ children }) => {
-    // Default to English if no valid language found
-    const savedLang = localStorage.getItem('language');
-    const [lang, setLang] = useState(savedLang || 'en');
+// Helper to clear all persisted Google Translate cookies across path/domain variants
+const clearGoogTransCookies = () => {
+    const domain = window.location.hostname;
+    const expiry = 'expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    document.cookie = `googtrans=; path=/; ${expiry};`;
+    document.cookie = 'googtrans=/en/en; path=/;';
+    if (domain) {
+        document.cookie = `googtrans=; path=/; domain=${domain}; ${expiry};`;
+        document.cookie = `googtrans=; path=/; domain=.${domain}; ${expiry};`;
+        document.cookie = `googtrans=/en/en; path=/; domain=${domain};`;
+        document.cookie = `googtrans=/en/en; path=/; domain=.${domain};`;
+    }
+};
 
-    // Update localStorage and trigger Google Translate when language changes
+const setGoogTransCookies = (targetLang) => {
+    const domain = window.location.hostname;
+    const value = `/en/${targetLang}`;
+    document.cookie = `googtrans=${value}; path=/;`;
+    if (domain) {
+        document.cookie = `googtrans=${value}; path=/; domain=${domain};`;
+        document.cookie = `googtrans=${value}; path=/; domain=.${domain};`;
+    }
+};
+
+const loadGoogleTranslateScript = () => {
+    if (document.querySelector('script[data-google-translate="true"]')) return;
+    const script = document.createElement('script');
+    script.type = 'text/javascript';
+    script.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    script.async = true;
+    script.setAttribute('data-google-translate', 'true');
+    document.body.appendChild(script);
+};
+
+const SUPPORTED_LANGS = ['en', 'hi', 'te', 'kn', 'ta', 'ml'];
+
+const getInitialLanguage = () => {
+    try {
+        const saved = localStorage.getItem('language');
+        if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
+    } catch {
+        // Fallback to English if localStorage is unavailable
+    }
+    return 'en';
+};
+
+export const LanguageProvider = ({ children }) => {
+    // Persist the user's selected language across refreshes (default to English on first visit)
+    const [lang, setLangState] = useState(getInitialLanguage);
+    const googleTranslateActiveRef = React.useRef(lang !== 'en');
+
+    const setLang = React.useCallback((nextLang) => {
+        if (nextLang === 'en') {
+            clearGoogTransCookies();
+            localStorage.setItem('language', 'en');
+            document.documentElement.lang = 'en';
+            const isTranslated =
+                googleTranslateActiveRef.current ||
+                document.documentElement.classList.contains('translated-ltr') ||
+                document.documentElement.classList.contains('translated-rtl');
+            setLangState('en');
+            if (isTranslated) {
+                googleTranslateActiveRef.current = false;
+                window.location.reload();
+            }
+            return;
+        }
+
+        googleTranslateActiveRef.current = true;
+        setGoogTransCookies(nextLang);
+        localStorage.setItem('language', nextLang);
+        document.documentElement.lang = nextLang;
+        setLangState(nextLang);
+    }, []);
+
+    // Keep cookies clean in English; only load & trigger Google Translate for non-English languages
     React.useEffect(() => {
         localStorage.setItem('language', lang);
+        document.documentElement.lang = lang;
+
+        if (lang === 'en') {
+            clearGoogTransCookies();
+            return;
+        }
+
+        setGoogTransCookies(lang);
+        loadGoogleTranslateScript();
+
+        let timerId;
+        let attempts = 0;
+        const maxAttempts = 30;
 
         const changeGoogleTranslate = () => {
             const selectEl = document.querySelector('.goog-te-combo');
             if (selectEl) {
                 selectEl.value = lang;
-                selectEl.dispatchEvent(new Event('change'));
-            } else {
-                // If Google Translate element is not fully initialized, retry shortly
-                setTimeout(changeGoogleTranslate, 250);
+                selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            } else if (attempts < maxAttempts) {
+                attempts += 1;
+                timerId = setTimeout(changeGoogleTranslate, 200);
             }
         };
         changeGoogleTranslate();
+
+        return () => {
+            if (timerId) clearTimeout(timerId);
+        };
     }, [lang]);
 
     // Setup MutationObserver to dynamically translate asynchronously loaded content (like API responses)
+    // Ignores Google Translate nodes, .notranslate regions (navbar, icons), and prevents feedback loops.
     React.useEffect(() => {
-        // Skip observer if language is English to avoid unnecessary overhead
         if (lang === 'en') return;
 
         let translateTimeout;
-        
+
+        const isIgnoredNode = (node) => {
+            if (!node) return true;
+            const el = node.nodeType === 1 ? node : node.parentElement;
+            if (!el) return true;
+            if (el.nodeName === 'FONT' || el.parentElement?.nodeName === 'FONT') return true;
+            if (el.closest?.('.notranslate, [translate="no"], nav, .skiptranslate, #google_translate_element')) return true;
+            return false;
+        };
+
         const observer = new MutationObserver((mutations) => {
-            // Check if mutation was caused by Google Translate to prevent infinite loop
-            const isTranslateMutation = mutations.some(m => {
-                const target = m.target;
-                if (!target) return false;
-                
-                // Ignore font elements and translation elements
-                if (target.nodeName === 'FONT' || target.parentNode?.nodeName === 'FONT') return true;
-                if (target.classList && (
-                    target.classList.contains('goog-te-menu-value') ||
-                    target.classList.contains('skiptranslate') ||
-                    target.classList.contains('goog-te-combo')
-                )) {
-                    return true;
+            const hasNewTranslatableContent = mutations.some(m => {
+                if (isIgnoredNode(m.target)) return false;
+                if (m.addedNodes && m.addedNodes.length > 0) {
+                    return Array.from(m.addedNodes).some(n => !isIgnoredNode(n));
                 }
                 return false;
             });
 
-            if (isTranslateMutation) return;
+            if (!hasNewTranslatableContent) return;
 
-            // Debounce to allow page components to settle before translating
             clearTimeout(translateTimeout);
             translateTimeout = setTimeout(() => {
                 const selectEl = document.querySelector('.goog-te-combo');
-                if (selectEl) {
-                    selectEl.dispatchEvent(new Event('change'));
+                if (selectEl && selectEl.value !== lang) {
+                    selectEl.value = lang;
+                    selectEl.dispatchEvent(new Event('change', { bubbles: true }));
                 }
-            }, 500);
+            }, 600);
         });
 
-        const rootEl = document.getElementById('root');
-        if (rootEl) {
-            observer.observe(rootEl, {
+        const mainEl = document.querySelector('main') || document.getElementById('root');
+        if (mainEl) {
+            observer.observe(mainEl, {
                 childList: true,
                 subtree: true
             });
@@ -3026,4 +3183,5 @@ export const LanguageProvider = ({ children }) => {
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useLanguage = () => useContext(LanguageContext);

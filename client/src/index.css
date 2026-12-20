@@ -37,15 +37,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Base Styles */
-h1,
-h2,
-h3,
-h4 {
-  color: #0f172a;
-  /* high contrast */
-  font-weight: 800;
-  letter-spacing: -0.025em;
+/* Base Styles — inside @layer base so Tailwind v4 utility classes (e.g. text-white) work properly */
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: #0f172a;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
 }
 
 .card-base {

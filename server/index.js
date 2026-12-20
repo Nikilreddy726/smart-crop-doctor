@@ -891,32 +891,60 @@ const ALL_INDIA_MANDI_FALLBACK = [
 
 let cachedMandiPrices = null;
 let mandiLastFetched = 0;
+let mandiLiveCount = 0;
+
+const normalizeMandiState = (state = '') => {
+    const s = String(state).trim();
+    const map = {
+        'Keralam': 'Kerala',
+        'NCT of Delhi': 'Delhi',
+        'Orissa': 'Odisha',
+        'Uttaranchal': 'Uttarakhand',
+        'Jammu & Kashmir': 'Jammu and Kashmir',
+    };
+    return map[s] || s;
+};
 
 app.get('/api/mandi', async (req, res) => {
     const now = Date.now();
+    const wantMeta = req.query.meta === '1' || req.query.meta === 'true';
+    const hasApiKey = Boolean(process.env.DATA_GOV_API_KEY);
+    const sendMandi = (records, source, updatedAt, liveCount = 0) => {
+        if (wantMeta) {
+            return res.json({ records, source, updatedAt, liveCount, hasApiKey });
+        }
+        return res.json(records);
+    };
+
     if (cachedMandiPrices && now - mandiLastFetched < 3600000) { // 1 hr cache
-        return res.json(cachedMandiPrices);
+        return sendMandi(cachedMandiPrices, 'cache', new Date(mandiLastFetched).toISOString(), mandiLiveCount);
     }
     try {
         const dataGovKey = process.env.DATA_GOV_API_KEY || '579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b';
-        const response = await axios.get(`https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=${dataGovKey}&format=json&limit=500`, { timeout: 10000 });
+        const limit = hasApiKey ? 1000 : 100;
+        const response = await axios.get(`https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=${dataGovKey}&format=json&limit=${limit}`, { timeout: 12000 });
         if (response.data && response.data.records) {
             const mapped = response.data.records.map(r => ({
-                commodity: r.commodity,
-                market: r.market,
-                state: r.state,
+                commodity: String(r.commodity || '').trim(),
+                market: String(r.market || '').trim(),
+                state: normalizeMandiState(r.state),
+                district: String(r.district || '').trim(),
+                variety: String(r.variety || '').trim(),
+                arrival_date: r.arrival_date || null,
                 modal_price: parseFloat(r.modal_price) || 0,
                 min_price: parseFloat(r.min_price) || 0,
-                max_price: parseFloat(r.max_price) || 0
-            }));
+                max_price: parseFloat(r.max_price) || 0,
+                source: 'live'
+            })).filter(r => r.commodity && r.market && r.modal_price > 0);
 
             // Combine real api data with our All-India Fallback Dataset to guarantee heavy diversity
-            const merged = [...mapped, ...ALL_INDIA_MANDI_FALLBACK];
+            const taggedFallback = ALL_INDIA_MANDI_FALLBACK.map(item => ({ ...item, source: 'reference' }));
+            const merged = [...mapped, ...taggedFallback];
 
-            // Remove exact duplicates by stringifying commodity+market+state
+            // Remove exact duplicates by stringifying commodity+market+state (live wins because it's first)
             const uniqueMap = new Map();
             merged.forEach(item => {
-                const key = `${item.commodity}-${item.market}-${item.state}`;
+                const key = `${item.commodity}-${item.market}-${item.state}`.toLowerCase();
                 if (!uniqueMap.has(key)) {
                     uniqueMap.set(key, item);
                 }
@@ -925,13 +953,15 @@ app.get('/api/mandi', async (req, res) => {
             const finalData = Array.from(uniqueMap.values());
             cachedMandiPrices = finalData;
             mandiLastFetched = now;
-            return res.json(finalData);
+            mandiLiveCount = mapped.length;
+            return sendMandi(finalData, mapped.length > 0 ? 'live' : 'fallback', new Date(now).toISOString(), mapped.length);
         }
     } catch (e) {
         console.log("Error fetching real mandi prices", e.message);
     }
-    // Fallback if data.gov.in crashes entirely
-    res.json(ALL_INDIA_MANDI_FALLBACK);
+    // Fallback if data.gov.in crashes or rate-limits
+    const fallbackRecords = ALL_INDIA_MANDI_FALLBACK.map(item => ({ ...item, source: 'reference' }));
+    sendMandi(fallbackRecords, 'fallback', new Date(now).toISOString(), 0);
 });
 
 app.get('/api/schemes', (req, res) => {

@@ -144,8 +144,8 @@ export const getWeather = async (lat, lon, cb = null) => {
     return data;
 };
 
-export const getMandiPrices = async () => {
-    const response = await api.get('/mandi');
+export const getMandiPrices = async (withMeta = false) => {
+    const response = await api.get('/mandi', { params: withMeta ? { meta: 1 } : undefined });
     return response.data;
 };
 

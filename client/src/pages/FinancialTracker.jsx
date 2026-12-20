@@ -1,14 +1,21 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, TrendingDown, DollarSign, Wallet, BarChart3, PieChart, Plus, Trash2 } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { TrendingUp, TrendingDown, DollarSign, Wallet, BarChart3, PieChart, Sparkles, X } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 
 const FinancialTracker = () => {
     const { t } = useLanguage();
-    const [investment, setInvestment] = useState(0);
-    const [expenses, setExpenses] = useState(0);
-    const [yieldAmount, setYieldAmount] = useState(0);
-    const [marketPrice, setMarketPrice] = useState(0);
+    const location = useLocation();
+    const prefill = location.state?.prefill || null;
+
+    const [investment, setInvestment] = useState('');
+    const [expenses, setExpenses] = useState('');
+    const [yieldAmount, setYieldAmount] = useState('');
+    const [marketPrice, setMarketPrice] = useState(() =>
+        prefill?.marketPrice ? String(Math.round(Number(prefill.marketPrice))) : ''
+    );
+    const [prefillBanner, setPrefillBanner] = useState(() => (prefill?.crop ? prefill : null));
     const [analysis, setAnalysis] = useState(null);
 
     const calculateProfit = () => {
@@ -47,6 +54,30 @@ const FinancialTracker = () => {
                         <p className="text-slate-500 font-medium">{t('financialSubtitle')}</p>
                     </div>
                 </motion.div>
+
+                {prefillBanner && (
+                    <motion.div
+                        initial={{ opacity: 0, y: -8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mt-4 flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-3 rounded-2xl text-xs font-bold"
+                    >
+                        <span className="flex items-center gap-2">
+                            <Sparkles size={15} className="text-emerald-600 shrink-0" />
+                            <span>
+                                Pre-filled from Mandi Prices: <strong>{t(prefillBanner.crop) || prefillBanner.crop}</strong>
+                                {prefillBanner.market ? ` (${prefillBanner.market})` : ''} at <strong>₹{Math.round(Number(prefillBanner.marketPrice)).toLocaleString('en-IN')} / quintal</strong>.
+                            </span>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setPrefillBanner(null)}
+                            className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-700"
+                            aria-label="Dismiss pre-fill notice"
+                        >
+                            <X size={14} />
+                        </button>
+                    </motion.div>
+                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -64,12 +95,15 @@ const FinancialTracker = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('initialInvestment')}</label>
+                                <label htmlFor="ft-investment" className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('initialInvestment')}</label>
                                 <div className="relative">
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
+                                        id="ft-investment"
+                                        name="investment"
                                         type="number"
                                         min="0"
+                                        value={investment}
                                         placeholder={t('seedsPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setInvestment(e.target.value)}
@@ -77,12 +111,15 @@ const FinancialTracker = () => {
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('otherExpenses')}</label>
+                                <label htmlFor="ft-expenses" className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('otherExpenses')}</label>
                                 <div className="relative">
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
+                                        id="ft-expenses"
+                                        name="expenses"
                                         type="number"
                                         min="0"
+                                        value={expenses}
                                         placeholder={t('laborPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setExpenses(e.target.value)}
@@ -90,11 +127,14 @@ const FinancialTracker = () => {
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('totalYield')}</label>
+                                <label htmlFor="ft-yield" className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('totalYield')}</label>
                                 <div className="relative">
                                     <input
+                                        id="ft-yield"
+                                        name="yieldAmount"
                                         type="number"
                                         min="0"
+                                        value={yieldAmount}
                                         placeholder={t('yieldPlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 px-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setYieldAmount(e.target.value)}
@@ -103,12 +143,15 @@ const FinancialTracker = () => {
                                 </div>
                             </div>
                             <div className="space-y-2">
-                                <label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('salePrice')}</label>
+                                <label htmlFor="ft-price" className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">{t('salePrice')}</label>
                                 <div className="relative">
                                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
                                     <input
+                                        id="ft-price"
+                                        name="marketPrice"
                                         type="number"
                                         min="0"
+                                        value={marketPrice}
                                         placeholder={t('pricePlaceholder')}
                                         className="w-full bg-slate-50 border-2 border-slate-50 rounded-2xl py-4 pl-10 pr-4 font-bold text-slate-900 focus:border-indigo-500 transition-all outline-none"
                                         onChange={(e) => setMarketPrice(e.target.value)}

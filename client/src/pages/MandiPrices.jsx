@@ -832,6 +832,8 @@ const MandiPrices = () => {
                                 options={comparableCommodities.map(c => ({ value: c, label: t(c) || c }))}
                                 onChange={setCompareCrop}
                                 icon={BarChart3}
+                                searchable
+                                searchPlaceholder="Search crop..."
                                 buttonClassName="bg-emerald-50 border border-emerald-200 text-emerald-800 py-3 px-4 rounded-2xl text-xs font-black uppercase tracking-wide"
                             />
                         </div>
@@ -844,6 +846,8 @@ const MandiPrices = () => {
                             options={states.map(s => ({ value: s, label: s === 'All' ? `All States` : (t(s) || s) }))}
                             onChange={(val) => { setSelectedState(val); setVisibleCount(PAGE_SIZE); }}
                             icon={MapPin}
+                            searchable
+                            searchPlaceholder="Search state..."
                             buttonClassName="bg-slate-50 border border-slate-200 text-slate-700 py-3 px-4 rounded-2xl text-xs font-bold hover:border-emerald-400"
                         />
                     </div>
@@ -857,6 +861,8 @@ const MandiPrices = () => {
                                     options={commodities.map(c => ({ value: c, label: c === 'All' ? `All Crops` : (t(c) || c) }))}
                                     onChange={(val) => { setSelectedCommodity(val); setVisibleCount(PAGE_SIZE); }}
                                     icon={Filter}
+                                    searchable
+                                    searchPlaceholder="Search crop..."
                                     buttonClassName="bg-slate-50 border border-slate-200 text-slate-700 py-3 px-4 rounded-2xl text-xs font-bold hover:border-emerald-400"
                                 />
                             </div>

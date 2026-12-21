@@ -81,9 +81,13 @@ app.get('/api/weather', async (req, res) => {
         for (const z of [18, 14, 10]) {
             if (identifiedHierarchy) break;
             try {
-                const geo = await axios.get(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=${z}`, {
+                const geo = await axios.get(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${lat}&lon=${lon}&zoom=${z}`, {
                     timeout: 7000,
-                    headers: { 'User-Agent': 'SmartCropDoctor/2.2 (nikilreddy726@gmail.com)', 'Referer': 'https://smart-doctor-crop.web.app/' }
+                    headers: {
+                        'User-Agent': 'SmartCropDoctor/2.2 (nikilreddy726@gmail.com)',
+                        'Referer': 'https://smart-doctor-crop.web.app/',
+                        'Accept-Language': 'en'
+                    }
                 });
 
                 if (geo.data && geo.data.display_name) {
@@ -144,7 +148,7 @@ app.get('/api/weather', async (req, res) => {
 
     if (API_KEY) {
         try {
-            const wr = await axios.get(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`);
+            const wr = await axios.get(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`, { timeout: 7000 });
             const data = wr.data;
 
             // Final sanity check: if the OWM country is not India, flag it.
@@ -154,11 +158,178 @@ app.get('/api/weather', async (req, res) => {
             }
 
             data.name = identifiedHierarchy || (data.name && data.name !== "Your Location" ? data.name : finalLocation);
+            data.source = 'openweathermap';
             return res.json(data);
-        } catch (e) { }
+        } catch (e) {
+            console.log("OpenWeatherMap error, falling back to live Open-Meteo:", e.response?.status || e.message);
+        }
     }
 
-    res.json({ name: identifiedHierarchy || finalLocation, main: { temp: 28 }, weather: [{ main: "Clear" }], coord: { lat, lon } });
+    // Live Open-Meteo fallback (real meteorological data, no API key required)
+    try {
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+            + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m`
+            + `&timezone=auto`;
+        const omRes = await axios.get(omUrl, { timeout: 8000 });
+        const cur = omRes.data?.current;
+        if (cur) {
+            const cond = wmoToCondition(cur.weather_code);
+            return res.json({
+                name: identifiedHierarchy || finalLocation,
+                coord: { lat, lon },
+                sys: { country: isIndiaGPS ? 'IN' : '' },
+                main: {
+                    temp: cur.temperature_2m,
+                    feels_like: cur.apparent_temperature,
+                    humidity: cur.relative_humidity_2m,
+                    pressure: Math.round(cur.surface_pressure ?? 0),
+                },
+                wind: {
+                    speed: Number(((cur.wind_speed_10m ?? 0) / 3.6).toFixed(2)), // m/s to match OWM format
+                },
+                clouds: { all: cur.cloud_cover ?? 0 },
+                weather: [{ main: cond.label, description: cond.label }],
+                source: 'open-meteo',
+            });
+        }
+    } catch (e) {
+        console.error("Open-Meteo current weather fallback failed:", e.message);
+    }
+
+    res.status(503).json({ error: 'Weather services temporarily unavailable', name: identifiedHierarchy || finalLocation, coord: { lat, lon } });
+});
+
+// 7-day + 24-hour real agricultural forecast powered by Open-Meteo (free, no key required)
+const forecastCache = new Map();
+
+const wmoToCondition = (code) => {
+    const c = Number(code);
+    if (c === 0) return { label: 'Clear Sky', icon: 'sun' };
+    if (c === 1 || c === 2) return { label: 'Partly Cloudy', icon: 'partly' };
+    if (c === 3) return { label: 'Overcast', icon: 'cloud' };
+    if (c === 45 || c === 48) return { label: 'Foggy', icon: 'fog' };
+    if (c >= 51 && c <= 57) return { label: 'Drizzle', icon: 'drizzle' };
+    if (c >= 61 && c <= 67) return { label: 'Rain', icon: 'rain' };
+    if (c >= 71 && c <= 77) return { label: 'Snow', icon: 'cloud' };
+    if (c >= 80 && c <= 82) return { label: 'Rain Showers', icon: 'rain' };
+    if (c >= 95) return { label: 'Thunderstorm', icon: 'storm' };
+    return { label: 'Cloudy', icon: 'cloud' };
+};
+
+app.get('/api/weather/forecast', async (req, res) => {
+    const parsedLat = parseFloat(req.query.lat);
+    const parsedLon = parseFloat(req.query.lon);
+    const lat = Number.isFinite(parsedLat) ? parsedLat : 16.3067;
+    const lon = Number.isFinite(parsedLon) ? parsedLon : 80.4365;
+    const force = req.query.force === '1' || req.query.force === 'true';
+
+    const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    const now = Date.now();
+    const cached = forecastCache.get(cacheKey);
+    const cacheMaxAge = force ? 30000 : 15 * 60 * 1000; // 30s cooldown on force, 15m default
+
+    if (cached && now - cached.ts < cacheMaxAge) {
+        return res.json({ ...cached.data, source: 'cache', fetchedAt: new Date(cached.ts).toISOString() });
+    }
+
+    try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+            + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m`
+            + `&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,cloud_cover,weather_code,uv_index,dew_point_2m`
+            + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset`
+            + `&timezone=auto&forecast_days=7`;
+
+        const omRes = await axios.get(url, { timeout: 10000 });
+        const d = omRes.data;
+
+        const currentTime = d.current?.time || '';
+        const hourlyTimes = d.hourly?.time || [];
+        let startIdx = hourlyTimes.findIndex(ts => ts >= currentTime.slice(0, 13));
+        if (startIdx < 0) startIdx = 0;
+
+        const hourly = [];
+        for (let i = startIdx; i < Math.min(startIdx + 24, hourlyTimes.length); i++) {
+            const cond = wmoToCondition(d.hourly.weather_code?.[i]);
+            hourly.push({
+                time: hourlyTimes[i],
+                temp: Math.round(d.hourly.temperature_2m?.[i] ?? 0),
+                humidity: Math.round(d.hourly.relative_humidity_2m?.[i] ?? 0),
+                rainProb: Math.round(d.hourly.precipitation_probability?.[i] ?? 0),
+                rainMm: Number((d.hourly.precipitation?.[i] ?? 0).toFixed(1)),
+                windKmh: Math.round(d.hourly.wind_speed_10m?.[i] ?? 0),
+                cloudCover: Math.round(d.hourly.cloud_cover?.[i] ?? 0),
+                uv: Number((d.hourly.uv_index?.[i] ?? 0).toFixed(1)),
+                dewPoint: Math.round(d.hourly.dew_point_2m?.[i] ?? 0),
+                condition: cond.label,
+                icon: cond.icon,
+            });
+        }
+
+        const dailyTimes = d.daily?.time || [];
+        const daily = dailyTimes.map((dateStr, i) => {
+            const cond = wmoToCondition(d.daily.weather_code?.[i]);
+            const maxWind = Math.round(d.daily.wind_speed_10m_max?.[i] ?? 0);
+            const rainProb = Math.round(d.daily.precipitation_probability_max?.[i] ?? 0);
+            const maxTemp = Math.round(d.daily.temperature_2m_max?.[i] ?? 0);
+            const minTemp = Math.round(d.daily.temperature_2m_min?.[i] ?? 0);
+            const rainSum = Number((d.daily.precipitation_sum?.[i] ?? 0).toFixed(1));
+            const uvMax = Number((d.daily.uv_index_max?.[i] ?? 0).toFixed(1));
+
+            // Honest rule-based spray safety rating computed from real forecasted values
+            let sprayRating = 'Optimal';
+            let sprayReason = 'Low wind & rain risk';
+            if (rainProb >= 60 || rainSum >= 5 || maxWind > 20) {
+                sprayRating = 'Avoid';
+                sprayReason = rainProb >= 60 || rainSum >= 5 ? 'High rain wash-off risk' : 'Strong wind drift risk';
+            } else if (rainProb >= 30 || maxWind > 12 || maxTemp > 36) {
+                sprayRating = 'Caution';
+                sprayReason = maxTemp > 36 ? 'High heat evaporation risk' : maxWind > 12 ? 'Moderate wind drift' : 'Possible light showers';
+            }
+
+            return {
+                date: dateStr,
+                tempMax: maxTemp,
+                tempMin: minTemp,
+                rainProb,
+                rainMm: rainSum,
+                windMaxKmh: maxWind,
+                uvMax,
+                sunrise: d.daily.sunrise?.[i] || null,
+                sunset: d.daily.sunset?.[i] || null,
+                condition: cond.label,
+                icon: cond.icon,
+                sprayRating,
+                sprayReason,
+            };
+        });
+
+        const payload = {
+            coord: { lat, lon },
+            timezone: d.timezone || 'Asia/Kolkata',
+            current: {
+                temp: Math.round(d.current?.temperature_2m ?? 0),
+                feelsLike: Math.round(d.current?.apparent_temperature ?? 0),
+                humidity: Math.round(d.current?.relative_humidity_2m ?? 0),
+                windKmh: Math.round(d.current?.wind_speed_10m ?? 0),
+                cloudCover: Math.round(d.current?.cloud_cover ?? 0),
+                pressure: Math.round(d.current?.surface_pressure ?? 0),
+                rainMm: Number((d.current?.precipitation ?? 0).toFixed(1)),
+                condition: wmoToCondition(d.current?.weather_code).label,
+                icon: wmoToCondition(d.current?.weather_code).icon,
+            },
+            hourly,
+            daily,
+        };
+
+        forecastCache.set(cacheKey, { ts: now, data: payload });
+        return res.json({ ...payload, source: 'live', fetchedAt: new Date(now).toISOString() });
+    } catch (e) {
+        console.error('Open-Meteo forecast error:', e.message);
+        if (cached) {
+            return res.json({ ...cached.data, source: 'cache', fetchedAt: new Date(cached.ts).toISOString() });
+        }
+        return res.status(503).json({ error: 'Forecast service temporarily unavailable', source: 'offline' });
+    }
 });
 
 // In-memory fallback

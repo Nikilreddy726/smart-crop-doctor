@@ -312,6 +312,7 @@ const MandiPrices = () => {
     const [hasApiKey, setHasApiKey] = useState(true);
     const [liveOnly, setLiveOnly] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const [lastUpdated, setLastUpdated] = useState(() => {
         try {
             const cached = localStorage.getItem('cached_mandi_prices');
@@ -412,10 +413,11 @@ const MandiPrices = () => {
         setTargetDraft('');
     };
 
-    const fetchPrices = useCallback(async (isBackground = false) => {
+    const fetchPrices = useCallback(async (isBackground = false, force = false) => {
         if (!isBackground) setLoading(true);
+        setRefreshing(true);
         try {
-            const response = await getMandiPrices(true);
+            const response = await getMandiPrices(true, force);
             let data = [];
             let source = 'fallback';
             let updatedAt = new Date().toISOString();
@@ -458,12 +460,15 @@ const MandiPrices = () => {
             }
         } finally {
             setLoading(false);
+            setRefreshing(false);
         }
     }, []);
 
     useEffect(() => {
-        const timer = setTimeout(() => fetchPrices(true), 0);
-        const interval = setInterval(() => fetchPrices(true), 60000);
+        // Auto-refresh fresh Agmarknet rates whenever user visits the Mandi section
+        const timer = setTimeout(() => fetchPrices(true, true), 0);
+        // Gentle background check every 60s while staying on the page
+        const interval = setInterval(() => fetchPrices(true, false), 60000);
         return () => {
             clearTimeout(timer);
             clearInterval(interval);
@@ -687,13 +692,13 @@ const MandiPrices = () => {
                     </div>
                     <button
                         type="button"
-                        onClick={() => fetchPrices(false)}
-                        disabled={loading}
+                        onClick={() => fetchPrices(false, true)}
+                        disabled={refreshing}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-2xl shadow-lg shadow-emerald-200 transition-all active:scale-95 disabled:opacity-70 flex items-center gap-2 text-xs font-black uppercase tracking-wider cursor-pointer"
                         aria-label={t('refreshPrices')}
                     >
-                        <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-                        Refresh
+                        <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+                        {refreshing ? 'Refreshing...' : 'Refresh'}
                     </button>
                 </div>
             </header>

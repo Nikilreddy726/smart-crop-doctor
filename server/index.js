@@ -908,6 +908,7 @@ const normalizeMandiState = (state = '') => {
 app.get('/api/mandi', async (req, res) => {
     const now = Date.now();
     const wantMeta = req.query.meta === '1' || req.query.meta === 'true';
+    const forceRefresh = req.query.force === '1' || req.query.force === 'true';
     const hasApiKey = Boolean(process.env.DATA_GOV_API_KEY);
     const sendMandi = (records, source, updatedAt, liveCount = 0) => {
         if (wantMeta) {
@@ -916,7 +917,12 @@ app.get('/api/mandi', async (req, res) => {
         return res.json(records);
     };
 
-    if (cachedMandiPrices && now - mandiLastFetched < 3600000) { // 1 hr cache
+    const cacheAge = now - mandiLastFetched;
+    // Allow force refresh if cache is older than 30s (prevents 429 rate limits on rapid clicks)
+    const shouldServeCache = cachedMandiPrices && (
+        forceRefresh ? cacheAge < 30000 : cacheAge < 3600000
+    );
+    if (shouldServeCache) {
         return sendMandi(cachedMandiPrices, 'cache', new Date(mandiLastFetched).toISOString(), mandiLiveCount);
     }
     try {

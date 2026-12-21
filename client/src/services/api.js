@@ -144,11 +144,125 @@ export const getWeather = async (lat, lon, cb = null) => {
     return data;
 };
 
+const wmoToCondition = (code) => {
+    const c = Number(code);
+    if (c === 0) return { label: 'Clear Sky', icon: 'sun' };
+    if (c === 1 || c === 2) return { label: 'Partly Cloudy', icon: 'partly' };
+    if (c === 3) return { label: 'Overcast', icon: 'cloud' };
+    if (c === 45 || c === 48) return { label: 'Foggy', icon: 'fog' };
+    if (c >= 51 && c <= 57) return { label: 'Drizzle', icon: 'drizzle' };
+    if (c >= 61 && c <= 67) return { label: 'Rain', icon: 'rain' };
+    if (c >= 71 && c <= 77) return { label: 'Snow', icon: 'cloud' };
+    if (c >= 80 && c <= 82) return { label: 'Rain Showers', icon: 'rain' };
+    if (c >= 95) return { label: 'Thunderstorm', icon: 'storm' };
+    return { label: 'Cloudy', icon: 'cloud' };
+};
+
+const fetchOpenMeteoDirect = async (lat, lon) => {
+    const parsedLat = Number.isFinite(parseFloat(lat)) ? parseFloat(lat) : 16.3067;
+    const parsedLon = Number.isFinite(parseFloat(lon)) ? parseFloat(lon) : 80.4365;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${parsedLat}&longitude=${parsedLon}`
+        + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m`
+        + `&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,cloud_cover,weather_code,uv_index,dew_point_2m`
+        + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset`
+        + `&timezone=auto&forecast_days=7`;
+    const res = await axios.get(url, { timeout: 12000 });
+    const d = res.data;
+
+    const currentTime = d.current?.time || '';
+    const hourlyTimes = d.hourly?.time || [];
+    let startIdx = hourlyTimes.findIndex(ts => ts >= currentTime.slice(0, 13));
+    if (startIdx < 0) startIdx = 0;
+
+    const hourly = [];
+    for (let i = startIdx; i < Math.min(startIdx + 24, hourlyTimes.length); i++) {
+        const cond = wmoToCondition(d.hourly.weather_code?.[i]);
+        hourly.push({
+            time: hourlyTimes[i],
+            temp: Math.round(d.hourly.temperature_2m?.[i] ?? 0),
+            humidity: Math.round(d.hourly.relative_humidity_2m?.[i] ?? 0),
+            rainProb: Math.round(d.hourly.precipitation_probability?.[i] ?? 0),
+            rainMm: Number((d.hourly.precipitation?.[i] ?? 0).toFixed(1)),
+            windKmh: Math.round(d.hourly.wind_speed_10m?.[i] ?? 0),
+            cloudCover: Math.round(d.hourly.cloud_cover?.[i] ?? 0),
+            uv: Number((d.hourly.uv_index?.[i] ?? 0).toFixed(1)),
+            dewPoint: Math.round(d.hourly.dew_point_2m?.[i] ?? 0),
+            condition: cond.label,
+            icon: cond.icon,
+        });
+    }
+
+    const dailyTimes = d.daily?.time || [];
+    const daily = dailyTimes.map((dateStr, i) => {
+        const cond = wmoToCondition(d.daily.weather_code?.[i]);
+        const maxWind = Math.round(d.daily.wind_speed_10m_max?.[i] ?? 0);
+        const rainProb = Math.round(d.daily.precipitation_probability_max?.[i] ?? 0);
+        const maxTemp = Math.round(d.daily.temperature_2m_max?.[i] ?? 0);
+        const minTemp = Math.round(d.daily.temperature_2m_min?.[i] ?? 0);
+        const rainSum = Number((d.daily.precipitation_sum?.[i] ?? 0).toFixed(1));
+        const uvMax = Number((d.daily.uv_index_max?.[i] ?? 0).toFixed(1));
+
+        let sprayRating = 'Optimal';
+        let sprayReason = 'Low wind & rain risk';
+        if (rainProb >= 60 || rainSum >= 5 || maxWind > 20) {
+            sprayRating = 'Avoid';
+            sprayReason = rainProb >= 60 || rainSum >= 5 ? 'High rain wash-off risk' : 'Strong wind drift risk';
+        } else if (rainProb >= 30 || maxWind > 12 || maxTemp > 36) {
+            sprayRating = 'Caution';
+            sprayReason = maxTemp > 36 ? 'High heat evaporation risk' : maxWind > 12 ? 'Moderate wind drift' : 'Possible light showers';
+        }
+
+        return {
+            date: dateStr,
+            tempMax: maxTemp,
+            tempMin: minTemp,
+            rainProb,
+            rainMm: rainSum,
+            windMaxKmh: maxWind,
+            uvMax,
+            sunrise: d.daily.sunrise?.[i] || null,
+            sunset: d.daily.sunset?.[i] || null,
+            condition: cond.label,
+            icon: cond.icon,
+            sprayRating,
+            sprayReason,
+        };
+    });
+
+    const curCond = wmoToCondition(d.current?.weather_code);
+    return {
+        coord: { lat: parsedLat, lon: parsedLon },
+        timezone: d.timezone || 'Asia/Kolkata',
+        current: {
+            temp: Math.round(d.current?.temperature_2m ?? 0),
+            feelsLike: Math.round(d.current?.apparent_temperature ?? 0),
+            humidity: Math.round(d.current?.relative_humidity_2m ?? 0),
+            windKmh: Math.round(d.current?.wind_speed_10m ?? 0),
+            cloudCover: Math.round(d.current?.cloud_cover ?? 0),
+            pressure: Math.round(d.current?.surface_pressure ?? 0),
+            rainMm: Number((d.current?.precipitation ?? 0).toFixed(1)),
+            condition: curCond.label,
+            icon: curCond.icon,
+        },
+        hourly,
+        daily,
+        source: 'live',
+        fetchedAt: new Date().toISOString(),
+    };
+};
+
 export const getWeatherForecast = async (lat, lon, force = false) => {
-    const params = { lat, lon };
-    if (force) params.force = 1;
-    const response = await api.get('/weather/forecast', { params });
-    return response.data;
+    try {
+        const params = { lat, lon };
+        if (force) params.force = 1;
+        const response = await api.get('/weather/forecast', { params, timeout: 10000 });
+        if (response.data && Array.isArray(response.data.daily) && response.data.daily.length > 0) {
+            return response.data;
+        }
+    } catch {
+        // Backend rate-limited / unavailable (e.g. Render shared IP) — fall through to direct Open-Meteo
+    }
+    return fetchOpenMeteoDirect(lat, lon);
 };
 
 export const getMandiPrices = async (withMeta = false, force = false) => {

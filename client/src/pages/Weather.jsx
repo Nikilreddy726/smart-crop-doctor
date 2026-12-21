@@ -717,11 +717,11 @@ const Weather = () => {
                                         )}
                                     </p>
                                     <div className="flex items-end gap-4">
-                                        <h2 className="text-6xl sm:text-8xl font-black tracking-tighter leading-none">
+                                        <h2 className="text-6xl sm:text-8xl font-black tracking-tighter leading-none text-white">
                                             {currentMetrics.temp ?? '--'}°C
                                         </h2>
                                         <div className="pb-2">
-                                            <p className="text-xl font-black">{currentMetrics.condition}</p>
+                                            <p className="text-xl font-black text-white">{currentMetrics.condition}</p>
                                             <p className="text-xs font-bold text-emerald-100">
                                                 Feels like {currentMetrics.feelsLike ?? '--'}°C · Rain {currentMetrics.rainProb ?? 0}%
                                             </p>
@@ -858,7 +858,7 @@ const Weather = () => {
                         <div className="bg-slate-900 text-white rounded-[2.5rem] p-6 md:p-7 shadow-xl space-y-5">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
-                                    <h3 className="text-xl font-black">Spraying Windows</h3>
+                                    <h3 className="text-xl font-black text-white">Spraying Windows</h3>
                                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
                                         Computed from wind, rain & heat
                                     </p>

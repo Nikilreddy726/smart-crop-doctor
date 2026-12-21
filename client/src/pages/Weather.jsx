@@ -183,12 +183,39 @@ const Weather = () => {
                 loc = { ...locationOverride, isManual: !!locationOverride.isManual, lat: resolvedLat, lon: resolvedLon };
             } else {
                 const rawName = currentData?.name;
-                const cityName = rawName && rawName !== 'Your Location' && rawName !== 'Unknown'
+                let cityName = rawName && rawName !== 'Your Location' && rawName !== 'Unknown'
                     ? cleanLocationName(rawName)
-                    : 'Your Location';
+                    : '';
+
+                // Direct browser Nominatim reverse-geocode fallback (English) when backend returns 503/empty name
+                if (!cityName && Number.isFinite(Number(resolvedLat)) && Number.isFinite(Number(resolvedLon))) {
+                    try {
+                        const geoRes = await fetch(
+                            `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${resolvedLat}&lon=${resolvedLon}&zoom=14`
+                        );
+                        if (geoRes.ok) {
+                            const geo = await geoRes.json();
+                            const a = geo?.address || {};
+                            const parts = [
+                                a.village || a.hamlet || a.town || a.city || a.suburb || a.neighbourhood,
+                                a.county || a.state_district || a.district,
+                                a.state,
+                            ].filter(Boolean);
+                            const unique = [];
+                            parts.forEach(p => {
+                                if (!unique.some(u => u.toLowerCase() === p.toLowerCase())) unique.push(p);
+                            });
+                            cityName = unique.slice(0, 3).join(', ') || cleanLocationName(geo?.display_name || '');
+                        }
+                    } catch {
+                        // ignore reverse-geocode failure
+                    }
+                }
+
+                cityName = cityName || 'Your Location';
                 loc = {
                     city: cityName,
-                    region: (currentData?.sys?.country === 'IN' && cityName.split(',').length < 3) ? 'India' : '',
+                    region: (currentData?.sys?.country === 'IN' && cityName !== 'Your Location' && cityName.split(',').length < 3) ? 'India' : '',
                     isManual: false,
                     lat: resolvedLat,
                     lon: resolvedLon,

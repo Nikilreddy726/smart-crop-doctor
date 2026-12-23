@@ -1564,8 +1564,264 @@ app.get('/api/outbreaks', (req, res) => {
     ]);
 });
 
-app.get('/api/shops', (req, res) => {
-    res.json([
+// Real nearby agri-shops proxy (Overpass with proper User-Agent + Photon fallback + cache)
+const nearbyShopsCache = new Map();
+
+const haversineKmServer = (lat1, lon1, lat2, lon2) => {
+    const toRad = (v) => (v * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+const inferShopTagsServer = (tags = {}) => {
+    const out = new Set();
+    const raw = JSON.stringify(tags).toLowerCase();
+    if (tags.shop === 'agrarian' || raw.includes('seed')) out.add('Seeds');
+    if (raw.includes('fertil')) out.add('Fertilizers');
+    if (raw.includes('pesticid') || raw.includes('agro')) out.add('Pesticides');
+    if (raw.includes('organic') || raw.includes('bio') || tags.shop === 'garden_centre' || tags.landuse === 'plant_nursery') out.add('Organic');
+    if (raw.includes('irrigat') || raw.includes('tool') || raw.includes('hardware')) out.add('Irrigation & Tools');
+    if (out.size === 0) {
+        out.add('Seeds');
+        out.add('Fertilizers');
+    }
+    return Array.from(out);
+};
+
+app.get('/api/shops/nearby', async (req, res) => {
+    const lat = parseFloat(req.query.lat);
+    const lon = parseFloat(req.query.lon);
+    const radiusKm = Math.min(Math.max(parseFloat(req.query.radius) || 10, 1), 50);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return res.status(400).json({ error: 'Valid lat and lon are required.' });
+    }
+
+    const googleKey = process.env.GOOGLE_PLACES_API_KEY;
+    const hasGoogleKey = Boolean(googleKey);
+    const cacheKey = `${hasGoogleKey ? 'g' : 'o'}_${lat.toFixed(2)},${lon.toFixed(2)},${radiusKm}`;
+    const cacheTtl = hasGoogleKey ? 24 * 60 * 60 * 1000 : 30 * 60 * 1000; // 24h for Google Places, 30m for OSM
+    const cached = nearbyShopsCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < cacheTtl) {
+        return res.json({ ...cached.data, cached: true, hasGoogleKey });
+    }
+
+    let shops = [];
+    let source = 'empty';
+
+    // 1. TIER 1: Google Places API (New) — real Indian agri shops, phones, ratings & hours
+    if (googleKey) {
+        try {
+            const gRes = await axios.post(
+                'https://places.googleapis.com/v1/places:searchText',
+                {
+                    textQuery: 'fertilizer seed pesticide agriculture shop',
+                    languageCode: 'en',
+                    regionCode: 'IN',
+                    maxResultCount: 20,
+                    locationBias: {
+                        circle: {
+                            center: { latitude: lat, longitude: lon },
+                            radius: Math.min(radiusKm * 1000, 50000),
+                        },
+                    },
+                },
+                {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Goog-Api-Key': googleKey,
+                        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.nationalPhoneNumber,places.currentOpeningHours.openNow,places.googleMapsUri,places.types',
+                    },
+                    timeout: 12000,
+                }
+            );
+
+            const places = gRes.data?.places || [];
+            shops = places.map(p => {
+                const pLat = p.location?.latitude;
+                const pLon = p.location?.longitude;
+                const dist = Number.isFinite(pLat) && Number.isFinite(pLon)
+                    ? haversineKmServer(lat, lon, pLat, pLon)
+                    : null;
+                const name = p.displayName?.text || '';
+                const tags = inferShopTagsServer({ name, types: p.types || [] });
+                const openNow = p.currentOpeningHours?.openNow;
+                return {
+                    id: `gplace_${p.id}`,
+                    name,
+                    owner: '',
+                    location: p.formattedAddress || 'India',
+                    distanceKm: dist != null ? Number(dist.toFixed(1)) : null,
+                    distance: dist != null ? `${dist.toFixed(1)} km` : null,
+                    lat: pLat,
+                    lon: pLon,
+                    phone: (p.nationalPhoneNumber || '').replace(/[^\d+]/g, ''),
+                    rating: p.rating || null,
+                    reviewCount: p.userRatingCount || 0,
+                    status: typeof openNow === 'boolean' ? (openNow ? 'Open Now' : 'Closed') : '',
+                    mapsUrl: p.googleMapsUri || '',
+                    openingHours: '',
+                    tags,
+                    categories: tags,
+                    source: 'google',
+                };
+            }).filter(s => s.name);
+
+            if (shops.length > 0) source = 'google';
+        } catch (e) {
+            console.log('Google Places error:', e.response?.status, e.response?.data?.error?.message || e.message);
+        }
+    }
+
+    // 2. TIER 2: Overpass API (fast tag-only query) if Google isn't configured or returned empty
+    if (shops.length === 0) {
+        const headers = {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'SmartCropDoctor/2.2 (nikilreddy726@gmail.com)',
+        };
+        const radiusM = Math.round(radiusKm * 1000);
+        const query = `[out:json][timeout:12];(node["shop"="agrarian"](around:${radiusM},${lat},${lon});node["shop"="garden_centre"](around:${radiusM},${lat},${lon});node["shop"="farm"](around:${radiusM},${lat},${lon});way["shop"="agrarian"](around:${radiusM},${lat},${lon});way["shop"="garden_centre"](around:${radiusM},${lat},${lon}););out center 30;`;
+
+        for (const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+            if (shops.length > 0) break;
+            try {
+                const ovRes = await axios.post(url, `data=${encodeURIComponent(query)}`, { headers, timeout: 10000 });
+                if (ovRes.data && Array.isArray(ovRes.data.elements)) {
+                    shops = ovRes.data.elements
+                        .map(el => {
+                            const elLat = el.lat ?? el.center?.lat;
+                            const elLon = el.lon ?? el.center?.lon;
+                            if (!Number.isFinite(elLat) || !Number.isFinite(elLon)) return null;
+                            const tg = el.tags || {};
+                            const name = tg.name || tg['name:en'] || '';
+                            if (!name) return null;
+                            const dist = haversineKmServer(lat, lon, elLat, elLon);
+                            const addrParts = [tg['addr:street'], tg['addr:suburb'], tg['addr:city'] || tg['addr:district'], tg['addr:state']].filter(Boolean);
+                            const rawPhone = (tg.phone || tg['contact:phone'] || '').split(';')[0].trim();
+                            return {
+                                id: `osm_${el.type}_${el.id}`,
+                                name,
+                                owner: tg.operator || '',
+                                location: addrParts.join(', ') || 'Nearby Area',
+                                distanceKm: Number(dist.toFixed(1)),
+                                distance: `${dist.toFixed(1)} km`,
+                                lat: elLat,
+                                lon: elLon,
+                                phone: rawPhone.replace(/[^\d+]/g, ''),
+                                openingHours: tg.opening_hours || '',
+                                tags: inferShopTagsServer(tg),
+                                categories: inferShopTagsServer(tg),
+                                source: 'live',
+                            };
+                        })
+                        .filter(Boolean);
+                    if (shops.length > 0) source = 'live';
+                }
+            } catch (e) {
+                console.log(`Overpass ${url} failed:`, e.response?.status || e.message);
+            }
+        }
+    }
+
+    // 3. TIER 3: Photon (Komoot) restricted to India & within radiusKm
+    if (shops.length === 0) {
+        const seen = new Set();
+        const collected = [];
+        for (const term of ['seeds', 'fertilizer', 'agro', 'krishi']) {
+            try {
+                const phRes = await axios.get(`https://photon.komoot.io/api/?q=${encodeURIComponent(term)}&lat=${lat}&lon=${lon}&limit=10`, { timeout: 7000 });
+                const features = phRes.data?.features || [];
+                for (const f of features) {
+                    const p = f.properties || {};
+                    const [fLon, fLat] = f.geometry?.coordinates || [];
+                    if (p.countrycode !== 'IN' || !Number.isFinite(fLat) || !Number.isFinite(fLon)) continue;
+                    const name = (p.name || '').trim();
+                    if (!name || name.toLowerCase() === term) continue;
+                    const dist = haversineKmServer(lat, lon, fLat, fLon);
+                    if (dist > radiusKm) continue;
+                    const key = `${name.toLowerCase()}_${fLat.toFixed(3)}_${fLon.toFixed(3)}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    const loc = [p.street, p.city || p.county, p.state].filter(Boolean).join(', ') || 'Nearby Area';
+                    collected.push({
+                        id: `photon_${p.osm_id || key}`,
+                        name,
+                        owner: '',
+                        location: loc,
+                        distanceKm: Number(dist.toFixed(1)),
+                        distance: `${dist.toFixed(1)} km`,
+                        lat: fLat,
+                        lon: fLon,
+                        phone: '',
+                        openingHours: '',
+                        tags: inferShopTagsServer({ name, ...p }),
+                        categories: inferShopTagsServer({ name, ...p }),
+                        source: 'live',
+                    });
+                }
+            } catch (e) {
+                console.log(`Photon ${term} failed:`, e.message);
+            }
+        }
+        if (collected.length > 0) {
+            shops = collected;
+            source = 'live';
+        }
+    }
+
+    shops.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
+    const payload = { shops, count: shops.length, lat, lon, radiusKm, source, hasGoogleKey };
+    nearbyShopsCache.set(cacheKey, { ts: Date.now(), data: payload });
+    res.json(payload);
+});
+
+const localShops = [];
+
+app.post('/api/shops', async (req, res) => {
+    const { name, owner, phone, location, category } = req.body || {};
+    if (!name || !location) {
+        return res.status(400).json({ error: 'Shop name and location are required.' });
+    }
+    const shop = {
+        name: String(name).trim().slice(0, 120),
+        owner: String(owner || '').trim().slice(0, 80),
+        phone: String(phone || '').replace(/[^\d+]/g, '').slice(0, 16),
+        location: String(location).trim().slice(0, 200),
+        tags: [String(category || 'Seeds').trim()],
+        categories: [String(category || 'Seeds').trim()],
+        source: 'community',
+        createdAt: new Date().toISOString(),
+    };
+    if (!db) {
+        const entry = { id: `local_shop_${Date.now()}`, ...shop };
+        localShops.unshift(entry);
+        return res.json(entry);
+    }
+    try {
+        const doc = await db.collection('shops').add({
+            ...shop,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return res.json({ id: doc.id, ...shop });
+    } catch (e) {
+        console.error('Save shop error:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.get('/api/shops', async (req, res) => {
+    let communityShops = [...localShops];
+    if (db) {
+        try {
+            const snap = await db.collection('shops').orderBy('timestamp', 'desc').limit(50).get();
+            communityShops = snap.docs.map(d => ({ id: d.id, ...d.data(), source: 'community' }));
+        } catch (e) {
+            console.log('Fetch Firestore shops error:', e.message);
+        }
+    }
+    const defaults = [
         {
             name: 'Krishi Seva Kendra', owner: 'Rajesh Patel', distance: '1.2 km',
             rating: 4.9, tags: ['Certified Seeds', 'Expert Advice', 'Pesticides'],
@@ -1602,7 +1858,8 @@ app.get('/api/shops', (req, res) => {
             image: 'https://images.unsplash.com/photo-1520052205864-92d242b3a76b?auto=format&fit=crop&q=80&w=400',
             verified: true, status: 'Open Now', phone: '9848055678', location: 'Agricultural Complex, Nizamabad'
         }
-    ]);
+    ];
+    res.json([...communityShops, ...defaults]);
 });
 
 app.get('/api/products', (req, res) => {

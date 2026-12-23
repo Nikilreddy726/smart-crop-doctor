@@ -283,6 +283,16 @@ export const getShops = async () => {
     return response.data;
 };
 
+export const createShop = async (shopData) => {
+    const response = await api.post('/shops', shopData);
+    return response.data;
+};
+
+export const getNearbyShops = async (lat, lon, radius = 10) => {
+    const response = await api.get('/shops/nearby', { params: { lat, lon, radius }, timeout: 20000 });
+    return response.data;
+};
+
 export const getProducts = async () => {
     const response = await api.get('/products');
     return response.data;

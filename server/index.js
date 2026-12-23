@@ -1594,7 +1594,7 @@ const inferShopTagsServer = (tags = {}) => {
 app.get('/api/shops/nearby', async (req, res) => {
     const lat = parseFloat(req.query.lat);
     const lon = parseFloat(req.query.lon);
-    const radiusKm = Math.min(Math.max(parseFloat(req.query.radius) || 10, 1), 50);
+    const radiusKm = Math.min(Math.max(parseFloat(req.query.radius) || 10, 0.5), 50);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         return res.status(400).json({ error: 'Valid lat and lon are required.' });
     }

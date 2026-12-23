@@ -10,6 +10,7 @@ import {
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
 import { getShops, getProducts, getNearbyShops, createShop } from '../services/api';
+import LiveShopsMap from '../components/LiveShopsMap';
 
 const CATEGORY_OPTIONS = [
     'All',
@@ -20,7 +21,8 @@ const CATEGORY_OPTIONS = [
     'Irrigation & Tools',
 ];
 
-const RADIUS_OPTIONS = [5, 10, 25];
+const RADIUS_OPTIONS = [0.5, 1, 5, 10, 25];
+const formatRadiusLabel = (km) => (km < 1 ? `${Math.round(km * 1000)}m` : `${km} km`);
 
 const FALLBACK_PRODUCTS = [
     { name: 'Neem-Coated Urea 46%', price: '₹266', unit: '45 kg Bag', category: 'Fertilizers', img: '🌿', note: 'Govt. Subsidized MRP', color: 'from-emerald-500 to-green-600' },
@@ -92,7 +94,7 @@ const AgriShops = () => {
     const [loadingNearby, setLoadingNearby] = useState(false);
     const [coords, setCoords] = useState(null);
     const [locationLabel, setLocationLabel] = useState('');
-    const [radiusKm, setRadiusKm] = useState(10);
+    const [radiusKm, setRadiusKm] = useState(5);
     const [cityQuery, setCityQuery] = useState('');
     const [filterText, setFilterText] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('All');
@@ -202,6 +204,44 @@ const AgriShops = () => {
             setLoadingNearby(false);
         }
     }, [showNotice]);
+
+    // Auto-show user's live point & nearby shops if GPS permission is already granted
+    useEffect(() => {
+        if (!navigator.geolocation) return;
+        let cancelled = false;
+        const autoLocate = () => {
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    if (cancelled) return;
+                    const { latitude, longitude } = pos.coords;
+                    let label = 'Your Live Location';
+                    try {
+                        const gRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${latitude}&lon=${longitude}&zoom=13`);
+                        if (gRes.ok) {
+                            const geo = await gRes.json();
+                            const a = geo?.address || {};
+                            label = [a.town || a.city || a.village, a.state_district || a.county, a.state].filter(Boolean).slice(0, 2).join(', ') || label;
+                        }
+                    } catch {
+                        // ignore
+                    }
+                    if (!cancelled) {
+                        fetchNearbyOsmShops(latitude, longitude, 10, label);
+                    }
+                },
+                () => {
+                    // ignore if denied or unavailable
+                },
+                { timeout: 10000, enableHighAccuracy: false, maximumAge: 60000 }
+            );
+        };
+        if (navigator.permissions?.query) {
+            navigator.permissions.query({ name: 'geolocation' })
+                .then((res) => { if (res.state === 'granted') autoLocate(); })
+                .catch(() => {});
+        }
+        return () => { cancelled = true; };
+    }, [fetchNearbyOsmShops]);
 
     const handleFindNearest = () => {
         setActiveTab('shops');
@@ -380,26 +420,6 @@ const AgriShops = () => {
         window.open(url, '_blank', 'noopener,noreferrer');
     };
 
-    const mapIframeSrc = useMemo(() => {
-        if (selectedRouteShop) {
-            const dest = (Number.isFinite(selectedRouteShop.lat) && Number.isFinite(selectedRouteShop.lon))
-                ? `${selectedRouteShop.lat},${selectedRouteShop.lon}`
-                : `${selectedRouteShop.name}, ${selectedRouteShop.location || 'India'}`;
-            const origin = coords
-                ? `${coords.lat},${coords.lon}`
-                : (locationLabel || '');
-            return origin
-                ? `https://maps.google.com/maps?saddr=${encodeURIComponent(origin)}&daddr=${encodeURIComponent(dest)}&output=embed`
-                : `https://maps.google.com/maps?q=${encodeURIComponent(dest)}&z=15&output=embed`;
-        }
-        const query = locationLabel
-            ? `fertilizer seed pesticide shop near ${locationLabel}`
-            : coords
-                ? `fertilizer seed pesticide shop near ${coords.lat},${coords.lon}`
-                : 'fertilizer seed pesticide shop India';
-        return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=${locationLabel || coords ? 13 : 5}&output=embed`;
-    }, [selectedRouteShop, coords, locationLabel]);
-
     const openWhatsAppInquiry = (shop) => {
         const text = `Hello ${shop.name}, I found your shop on Smart Crop Doctor. Could you please share availability and current rates for seeds/fertilizers?`;
         const cleanNum = (shop.phone || '').replace(/[^\d]/g, '');
@@ -522,7 +542,7 @@ const AgriShops = () => {
                 </div>
             )}
 
-            {/* Permanent Interactive Google Map & In-App Directions */}
+            {/* Permanent Interactive Live Map (Your Live Point + All Shops / Directions) */}
             <div ref={mapRef} className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-5 py-3.5 border-b border-slate-100">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2 min-w-0">
@@ -536,16 +556,17 @@ const AgriShops = () => {
                             </>
                         ) : (
                             <>
-                                <MapPin size={14} className="text-emerald-600 shrink-0" />
+                                <span className="w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-blue-100 shrink-0" />
                                 <span className="truncate">
-                                    Live Map: Agri Shops {locationLabel ? `near ${locationLabel}` : '(India)'}
+                                    Live Map: Your Point + {osmShops.length > 0 ? `${osmShops.length} Nearby Shops` : 'Agri Shops'}
+                                    {locationLabel ? ` (${locationLabel})` : ''}
                                 </span>
                             </>
                         )}
                     </span>
 
                     <div className="flex items-center gap-2 shrink-0">
-                        {selectedRouteShop && (
+                        {selectedRouteShop ? (
                             <>
                                 <button
                                     type="button"
@@ -562,6 +583,15 @@ const AgriShops = () => {
                                     All Shops
                                 </button>
                             </>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleFindNearest}
+                                disabled={loadingNearby}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-60"
+                            >
+                                <Navigation size={11} /> {coords ? 'Update My Point' : 'Show My Live Point'}
+                            </button>
                         )}
                         <button
                             type="button"
@@ -573,12 +603,21 @@ const AgriShops = () => {
                     </div>
                 </div>
                 {showMap && (
-                    <iframe
-                        title="Nearby Agri Shops Map and Directions"
-                        className="w-full h-[380px] border-0"
-                        loading="lazy"
-                        referrerPolicy="no-referrer-when-downgrade"
-                        src={mapIframeSrc}
+                    <LiveShopsMap
+                        userCoords={coords}
+                        locationLabel={locationLabel}
+                        shops={osmShops}
+                        radiusKm={radiusKm}
+                        radiusOptions={[0.5, 1, 5]}
+                        onChangeRadius={(r) => {
+                            setRadiusKm(r);
+                            if (coords) fetchNearbyOsmShops(coords.lat, coords.lon, r, locationLabel);
+                        }}
+                        onSelectShop={openDirections}
+                        onRequestLocation={handleFindNearest}
+                        selectedShop={selectedRouteShop}
+                        onClearRoute={() => setSelectedRouteShop(null)}
+                        onOpenExternalDirections={openExternalDirections}
                     />
                 )}
             </div>
@@ -646,7 +685,7 @@ const AgriShops = () => {
                                         radiusKm === r ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                                     }`}
                                 >
-                                    {r} km
+                                    {formatRadiusLabel(r)}
                                 </button>
                             ))}
                         </div>

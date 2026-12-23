@@ -336,6 +336,76 @@ app.get('/api/weather/forecast', async (req, res) => {
 const localPredictions = [];
 const localCommunity = [];
 
+// Profit Tracker Cloud Sync (Firestore with in-memory fallback)
+const localProfitCycles = new Map(); // userId -> array
+
+app.get('/api/profit-cycles', async (req, res) => {
+    const userId = String(req.query.userId || '').trim();
+    if (!userId || userId === 'guest') return res.json([]);
+    if (!db) return res.json(localProfitCycles.get(userId) || []);
+    try {
+        const snap = await db.collection('profit_cycles').where('userId', '==', userId).get();
+        const items = snap.docs
+            .map(d => ({ ...d.data(), id: d.data().id || d.id }))
+            .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+        return res.json(items);
+    } catch (e) {
+        console.error('Fetch profit cycles error:', e.message);
+        return res.json(localProfitCycles.get(userId) || []);
+    }
+});
+
+app.post('/api/profit-cycles', async (req, res) => {
+    const { userId, id, ...rest } = req.body || {};
+    if (!userId || userId === 'guest' || !id) {
+        return res.status(400).json({ error: 'userId and cycle id are required.' });
+    }
+    const payload = {
+        ...rest,
+        id: String(id),
+        userId: String(userId),
+        updatedAt: new Date().toISOString(),
+    };
+    if (!db) {
+        const list = localProfitCycles.get(userId) || [];
+        const idx = list.findIndex(c => c.id === payload.id);
+        if (idx >= 0) list[idx] = payload;
+        else list.unshift(payload);
+        localProfitCycles.set(userId, list);
+        return res.json(payload);
+    }
+    try {
+        const docId = `${userId}_${payload.id}`.replace(/[^\w-]/g, '_');
+        await db.collection('profit_cycles').doc(docId).set({
+            ...payload,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return res.json(payload);
+    } catch (e) {
+        console.error('Save profit cycle error:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.delete('/api/profit-cycles/:id', async (req, res) => {
+    const { id } = req.params;
+    const userId = String(req.query.userId || '').trim();
+    if (!userId || userId === 'guest') return res.json({ success: true });
+    if (!db) {
+        const list = (localProfitCycles.get(userId) || []).filter(c => c.id !== id);
+        localProfitCycles.set(userId, list);
+        return res.json({ success: true });
+    }
+    try {
+        const docId = `${userId}_${id}`.replace(/[^\w-]/g, '_');
+        await db.collection('profit_cycles').doc(docId).delete();
+        return res.json({ success: true });
+    } catch (e) {
+        console.error('Delete profit cycle error:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+});
+
 app.get('/api/predictions', async (req, res) => {
     if (!db) return res.json(localPredictions);
     try {

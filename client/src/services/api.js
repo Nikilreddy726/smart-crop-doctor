@@ -298,6 +298,21 @@ export const getProducts = async () => {
     return response.data;
 };
 
+export const getProfitCycles = async (userId) => {
+    const response = await api.get('/profit-cycles', { params: { userId } });
+    return response.data;
+};
+
+export const saveProfitCycle = async (cycle) => {
+    const response = await api.post('/profit-cycles', cycle);
+    return response.data;
+};
+
+export const deleteProfitCycle = async (id, userId) => {
+    const response = await api.delete(`/profit-cycles/${encodeURIComponent(id)}`, { params: { userId } });
+    return response.data;
+};
+
 export const getHealth = async () => {
     try {
         const response = await api.get('/health');

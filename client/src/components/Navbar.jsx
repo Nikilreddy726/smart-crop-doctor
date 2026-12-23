@@ -34,17 +34,18 @@ const Navbar = () => {
 
     // Navbar is natively translated via LanguageContext t(), so no Google Translate re-dispatch is needed here
 
+    // Logical farmer workflow order: Core → Daily Checks → Money → Inputs → Support → Records
     const navLinks = [
         { name: t('detect'), path: '/detect', icon: '📸' },
         { name: t('dashboard'), path: '/dashboard', icon: '📊' },
-        { name: t('fertilizerCalc'), path: '/fertilizer', icon: '⚖️' },
-        { name: t('financialTracker'), path: '/profit', icon: '📈' },
-        { name: t('agriShops'), path: '/shops', icon: '🏢' },
-        { name: t('history'), path: '/history', icon: '📜' },
         { name: t('weather'), path: '/weather', icon: '🌤️' },
         { name: t('mandi'), path: '/mandi', icon: '💰' },
+        { name: t('financialTracker'), path: '/profit', icon: '📈' },
+        { name: t('fertilizerCalc'), path: '/fertilizer', icon: '⚖️' },
+        { name: t('agriShops'), path: '/shops', icon: '🏢' },
         { name: t('schemes'), path: '/schemes', icon: '🏛️' },
         { name: t('community'), path: '/community', icon: '👩‍🌾' },
+        { name: t('history'), path: '/history', icon: '📜' },
     ];
 
     const languages = [

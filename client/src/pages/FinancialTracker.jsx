@@ -20,6 +20,7 @@ import { Doughnut, Bar } from 'react-chartjs-2';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
 import { getMandiPrices, getProfitCycles, saveProfitCycle, deleteProfitCycle } from '../services/api';
+import CustomDropdown from '../components/CustomDropdown';
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -776,15 +777,17 @@ const FinancialTracker = () => {
                                 </div>
                                 <div className="space-y-1.5">
                                     <label htmlFor="ft-season" className="text-[10px] font-black uppercase tracking-widest text-slate-400">Season</label>
-                                    <select
+                                    <CustomDropdown
                                         id="ft-season"
-                                        name="season"
                                         value={season}
-                                        onChange={(e) => setSeason(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500"
-                                    >
-                                        {SEASONS.map(s => <option key={s} value={s}>{s}</option>)}
-                                    </select>
+                                        options={SEASONS.map(s => ({
+                                            value: s,
+                                            label: s,
+                                            dot: s === 'Kharif' ? 'bg-emerald-500' : s === 'Rabi' ? 'bg-amber-500' : 'bg-sky-500',
+                                        }))}
+                                        onChange={setSeason}
+                                        buttonClassName="bg-slate-50 border border-slate-200 hover:border-indigo-400 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900"
+                                    />
                                 </div>
                                 <div className="space-y-1.5">
                                     <label htmlFor="ft-area" className="text-[10px] font-black uppercase tracking-widest text-slate-400">Land Area</label>
@@ -799,16 +802,19 @@ const FinancialTracker = () => {
                                             onChange={(e) => setArea(e.target.value)}
                                             className="w-full min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 outline-none focus:border-indigo-500"
                                         />
-                                        <select
-                                            id="ft-area-unit"
-                                            name="areaUnit"
-                                            value={areaUnit}
-                                            onChange={(e) => setAreaUnit(e.target.value)}
-                                            className="bg-slate-50 border border-slate-200 rounded-xl px-2 py-2.5 text-xs font-bold text-slate-700 outline-none"
-                                        >
-                                            <option value="Acres">Ac</option>
-                                            <option value="Hectares">Ha</option>
-                                        </select>
+                                        <div className="w-[82px] shrink-0">
+                                            <CustomDropdown
+                                                id="ft-area-unit"
+                                                value={areaUnit}
+                                                options={[
+                                                    { value: 'Acres', label: 'Ac' },
+                                                    { value: 'Hectares', label: 'Ha' },
+                                                ]}
+                                                onChange={setAreaUnit}
+                                                align="right"
+                                                buttonClassName="bg-slate-50 border border-slate-200 hover:border-indigo-400 rounded-xl px-2.5 py-2.5 text-xs font-black text-slate-700"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1168,26 +1174,47 @@ const FinancialTracker = () => {
                                 <PieChart size={15} className="text-emerald-600" /> Expense Breakdown
                             </h3>
                             {doughnutData ? (
-                                <div className="h-[220px]">
-                                    <Doughnut
-                                        data={doughnutData}
-                                        options={{
-                                            responsive: true,
-                                            maintainAspectRatio: false,
-                                            cutout: '62%',
-                                            plugins: {
-                                                legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10, weight: 'bold' } } },
-                                                tooltip: {
-                                                    callbacks: {
-                                                        label: (ctx) => {
-                                                            const pct = metrics.totalCost > 0 ? ((ctx.raw / metrics.totalCost) * 100).toFixed(1) : '0';
-                                                            return `${ctx.label}: ${formatINR(ctx.raw)} (${pct}%)`;
+                                <div className="space-y-4">
+                                    <div className="h-[200px]">
+                                        <Doughnut
+                                            data={doughnutData}
+                                            options={{
+                                                responsive: true,
+                                                maintainAspectRatio: false,
+                                                cutout: '64%',
+                                                plugins: {
+                                                    legend: { display: false },
+                                                    tooltip: {
+                                                        callbacks: {
+                                                            label: (ctx) => {
+                                                                const pct = metrics.totalCost > 0 ? ((ctx.raw / metrics.totalCost) * 100).toFixed(1) : '0';
+                                                                return `${ctx.label}: ${formatINR(ctx.raw)} (${pct}%)`;
+                                                            },
                                                         },
                                                     },
                                                 },
-                                            },
-                                        }}
-                                    />
+                                            }}
+                                        />
+                                    </div>
+                                    {/* HTML legend (supports full multi-language translation unlike canvas text) */}
+                                    <div className="flex flex-wrap justify-center gap-x-3 gap-y-2 pt-2 border-t border-slate-50">
+                                        {expenses
+                                            .filter(e => (parseFloat(e.amount) || 0) > 0)
+                                            .map(e => {
+                                                const amt = parseFloat(e.amount) || 0;
+                                                const pct = metrics.totalCost > 0 ? ((amt / metrics.totalCost) * 100).toFixed(0) : '0';
+                                                return (
+                                                    <span
+                                                        key={e.id}
+                                                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 bg-slate-50 px-2.5 py-1 rounded-full"
+                                                    >
+                                                        <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: e.color }} />
+                                                        <span>{e.label}</span>
+                                                        <span className="text-slate-400 font-black">({pct}%)</span>
+                                                    </span>
+                                                );
+                                            })}
+                                    </div>
                                 </div>
                             ) : (
                                 <p className="text-xs font-bold text-slate-400 text-center py-8">Add expense amounts to view cost share.</p>

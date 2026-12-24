@@ -143,7 +143,7 @@ const Dashboard = () => {
         }, 0);
 
         // 2. Cloud history + outbreaks + live mandi snapshot
-        getHistory()
+        getHistory(user?.uid)
             .then(cloud => applyHistory(localData, Array.isArray(cloud) ? cloud : []))
             .catch(() => {});
 

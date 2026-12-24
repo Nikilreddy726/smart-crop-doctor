@@ -26,6 +26,8 @@ const getFriendlyError = (error) => {
     const msg = error?.message || String(error);
     if (code === 'auth/invalid-credential' || msg.includes('auth/invalid-credential'))
         return { type: 'error', title: '🔒 Incorrect Email or Password', desc: "The email or password you entered doesn't match. Please try again or reset your password." };
+    if (code === 'auth/user-disabled' || msg.includes('auth/user-disabled'))
+        return { type: 'warn', title: 'Account Disabled', desc: 'Your account has been temporarily disabled by the administrator. Please contact support if you think this is a mistake.' };
     if (code === 'auth/user-not-found' || msg.includes('auth/user-not-found'))
         return { type: 'warn', title: '👤 Account Not Found', desc: 'No account with this email/phone. Check your details or create a new account.' };
     if (code === 'auth/wrong-password' || msg.includes('auth/wrong-password'))
@@ -159,25 +161,25 @@ const PageWrap = ({ children }) => {
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
                             <span className="text-[9px] font-black uppercase tracking-wider">AI Crop Doctor Active</span>
                         </div>
-                        <h1 className="text-2xl font-black tracking-tight mt-1 text-white">Smart Doctor Crop</h1>
-                        <p className="text-[10px] text-emerald-100 font-bold tracking-wide uppercase">AI-Powered Crop Health Monitoring</p>
+                        <h1 className="text-2xl font-black tracking-tight mt-1 text-white">Smart Crop Doctor</h1>
+                        <p className="text-[10px] text-emerald-100 font-bold tracking-wide uppercase">All-in-One Indian Farm Assistant</p>
                     </div>
 
                     {/* Bottom Content: Info (Desktop only) */}
                     <div className="relative z-10 space-y-3 hidden md:block">
                         <p className="text-xs font-medium leading-relaxed text-emerald-50 opacity-90">
-                            Monitor crop health, detect diseases early, receive intelligent recommendations, and improve farm productivity using AI.
+                            Scan crop diseases, check live mandi prices &amp; weather, calculate fertilizer &amp; profit, find nearby agri shops, and explore government schemes.
                         </p>
                         
-                        {/* Interactive mini badges */}
+                        {/* Honest product highlights */}
                         <div className="grid grid-cols-2 gap-2 pt-1">
                             <div className="bg-white/10 backdrop-blur-sm p-2.5 rounded-xl border border-white/10">
-                                <p className="text-[9px] font-black uppercase text-emerald-300">Accuracy</p>
-                                <p className="text-base font-black mt-0.5">99.2%</p>
+                                <p className="text-[9px] font-black uppercase text-emerald-300">Languages</p>
+                                <p className="text-base font-black mt-0.5 text-white">6 Indian</p>
                             </div>
                             <div className="bg-white/10 backdrop-blur-sm p-2.5 rounded-xl border border-white/10">
-                                <p className="text-[9px] font-black uppercase text-emerald-300">Diagnosis</p>
-                                <p className="text-base font-black mt-0.5">Instant</p>
+                                <p className="text-[9px] font-black uppercase text-emerald-300">Farm Tools</p>
+                                <p className="text-base font-black mt-0.5 text-white">10 Sections</p>
                             </div>
                         </div>
                     </div>
@@ -206,29 +208,18 @@ const Login = () => {
         if (user) navigate(location.state?.redirectUrl || '/dashboard', { replace: true });
     }, [user, navigate, location]);
 
-    useEffect(() => {
-        const handleScrollLock = () => {
-            if (window.innerWidth >= 768) {
-                document.body.style.overflow = 'hidden';
-            } else {
-                document.body.style.overflow = 'auto';
-            }
-        };
-        handleScrollLock();
-        window.addEventListener('resize', handleScrollLock);
-        return () => {
-            document.body.style.overflow = 'auto';
-            window.removeEventListener('resize', handleScrollLock);
-        };
-    }, []);
+    // Note: Keep body scrolling enabled so shorter laptop screens (e.g. 1366x768) never clip the Register/Forgot buttons
 
 
     const [mode, setMode] = useState('login');
+    const [adminMode, setAdminMode] = useState(false);
+    const savedUserEmailRef = useRef('');
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPass, setShowPass] = useState(false);
+    const [showConfirmPass, setShowConfirmPass] = useState(false);
     const [resetEmail, setResetEmail] = useState('');
     const [otp, setOtp] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -311,9 +302,14 @@ const Login = () => {
             const shadowEmail = phoneMode ? shadow(id) : id;
 
             if (mode === 'login') {
-                await loginUser(shadowEmail, password);
+                const cred = await loginUser(shadowEmail, password);
                 localStorage.removeItem('local_crop_scans');
-                navigate(location.state?.redirectUrl || '/dashboard');
+                const signedEmail = (cred?.user?.email || shadowEmail).toLowerCase();
+                if (signedEmail === 'admin317@gmail.com') {
+                    navigate('/admin');
+                } else {
+                    navigate(location.state?.redirectUrl || '/dashboard');
+                }
             } else {
                 if (password !== confirmPassword) { setBanner({ type: 'warn', title: '🔑 Passwords Don\'t Match', desc: 'Both password fields must be identical.' }); return; }
                 if (password.length < 6) { setBanner({ type: 'warn', title: '⚠️ Weak Password', desc: 'Password must be at least 6 characters.' }); return; }
@@ -604,59 +600,82 @@ const Login = () => {
 
     // ── MAIN LOGIN / REGISTER ─────────────────────────────────────────
     const isLogin = mode === 'login';
+    const isAdminLogin = isLogin && adminMode;
+
+    const enterAdminLogin = () => {
+        savedUserEmailRef.current = email;
+        setAdminMode(true);
+        setEmail('Admin317@gmail.com');
+        setPassword('');
+        setBanner({ type: 'info', title: 'Admin Sign In', desc: 'Enter your admin password to open the Admin Control Panel.' });
+    };
+
+    const exitAdminLogin = () => {
+        setAdminMode(false);
+        setEmail(savedUserEmailRef.current || '');
+        setPassword('');
+        setBanner(null);
+    };
+
     return (
         <PageWrap mode={mode}>
             {/* Header */}
             <div className="text-center space-y-1">
-                <div className="w-10 h-10 bg-emerald-50 rounded-2xl flex items-center justify-center mx-auto shadow-inner animate-pulse">
-                    {isLogin ? <LogIn size={18} className="text-emerald-600" /> : <UserPlus size={18} className="text-emerald-600" />}
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center mx-auto shadow-inner ${isAdminLogin ? 'bg-indigo-50' : 'bg-emerald-50 animate-pulse'}`}>
+                    {isAdminLogin ? <Shield size={18} className="text-indigo-600" /> : isLogin ? <LogIn size={18} className="text-emerald-600" /> : <UserPlus size={18} className="text-emerald-600" />}
                 </div>
                 <h2 className="text-lg font-black text-slate-900 mt-1">
-                    {isLogin ? 'Welcome Back 👋' : 'Create Account 🌱'}
+                    {isAdminLogin ? 'Admin Sign In' : isLogin ? 'Welcome Back 👋' : 'Create Account 🌱'}
                 </h2>
             </div>
 
             {/* Tab Switcher */}
-            <div className="flex bg-slate-100/80 backdrop-blur-sm p-1 rounded-2xl border border-slate-200/50 shadow-inner">
-                <button type="button" onClick={() => { setMode('login'); setBanner(null); }}
-                    className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${
-                        isLogin
-                            ? 'bg-white text-emerald-700 shadow-sm scale-[1.02]'
-                            : 'text-slate-500 hover:text-slate-700'
-                    }`}>
-                    Sign In
-                </button>
-                <button type="button" onClick={() => { setMode('register'); setBanner(null); }}
-                    className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${
-                        !isLogin
-                            ? 'bg-white text-emerald-700 shadow-sm scale-[1.02]'
-                            : 'text-slate-500 hover:text-slate-700'
-                    }`}>
-                    Register
-                </button>
-            </div>
+            {!isAdminLogin && (
+                <div className="flex bg-slate-100/80 backdrop-blur-sm p-1 rounded-2xl border border-slate-200/50 shadow-inner">
+                    <button type="button" onClick={() => { setMode('login'); setAdminMode(false); setBanner(null); }}
+                        className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${
+                            isLogin
+                                ? 'bg-white text-emerald-700 shadow-sm scale-[1.02]'
+                                : 'text-slate-500 hover:text-slate-700'
+                        }`}>
+                        Sign In
+                    </button>
+                    <button type="button" onClick={() => { setMode('register'); setAdminMode(false); setBanner(null); }}
+                        className={`flex-1 py-2 text-[10px] font-black uppercase tracking-wider rounded-xl transition-all duration-300 ${
+                            !isLogin
+                                ? 'bg-white text-emerald-700 shadow-sm scale-[1.02]'
+                                : 'text-slate-500 hover:text-slate-700'
+                        }`}>
+                        Register
+                    </button>
+                </div>
+            )}
 
             {/* Google */}
-            <button type="button" onClick={handleGoogle}
-                className="w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-xl bg-white border border-slate-200 hover:border-emerald-200 hover:bg-emerald-50/50 transition-all font-bold text-slate-700 shadow-sm text-sm active:scale-[0.98]">
-                <Chrome size={18} className="text-emerald-600" /> Continue with Google
-            </button>
+            {!isAdminLogin && (
+                <>
+                    <button type="button" onClick={handleGoogle}
+                        className="w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-xl bg-white border border-slate-200 hover:border-emerald-200 hover:bg-emerald-50/50 transition-all font-bold text-slate-700 shadow-sm text-sm active:scale-[0.98]">
+                        <Chrome size={18} className="text-emerald-600" /> Continue with Google
+                    </button>
 
-            <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-200/50" />
-                <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">or</span>
-                <div className="h-px flex-1 bg-slate-200/50" />
-            </div>
+                    <div className="flex items-center gap-3">
+                        <div className="h-px flex-1 bg-slate-200/50" />
+                        <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">or</span>
+                        <div className="h-px flex-1 bg-slate-200/50" />
+                    </div>
+                </>
+            )}
 
             {/* Form */}
             <form onSubmit={handleAuth} className={isLogin ? "space-y-2" : "space-y-1.5 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-3 md:gap-y-1"}>
 
                 {!isLogin && (
                     <div className="space-y-0.5">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Full Name</label>
+                        <label htmlFor="auth-name" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Full Name</label>
                         <div className="relative">
                             <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                            <input type="text" required value={name} onChange={e => setName(e.target.value)}
+                            <input id="auth-name" name="name" autoComplete="name" type="text" required value={name} onChange={e => setName(e.target.value)}
                                 placeholder="Your full name"
                                 className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
                         </div>
@@ -664,10 +683,10 @@ const Login = () => {
                 )}
 
                 <div className="space-y-0.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email / Phone</label>
+                    <label htmlFor="auth-email" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email / Phone</label>
                     <div className="relative">
                         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                        <input type="text" required value={email}
+                        <input id="auth-email" name="email" autoComplete="username" type="text" required value={email}
                             onChange={e => { if (/^\d+$/.test(e.target.value) && e.target.value.length > 10) return; setEmail(e.target.value); }}
                             placeholder="email@example.com  or  9876543210"
                             className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
@@ -675,26 +694,42 @@ const Login = () => {
                 </div>
 
                 <div className="space-y-0.5">
-                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Password</label>
+                    <label htmlFor="auth-password" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Password</label>
                     <div className="relative">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                        <input type={showPass ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)}
+                        <input id="auth-password" name="password" autoComplete={isLogin ? 'current-password' : 'new-password'} type={showPass ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)}
                             placeholder="••••••••"
                             className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-10 outline-none transition-all font-bold text-slate-900 text-sm" />
-                        <button type="button" onClick={() => setShowPass(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                        <button type="button" onClick={() => setShowPass(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer" aria-label="Toggle password visibility">
                             {showPass ? <EyeOff size={15} /> : <Eye size={15} />}
                         </button>
                     </div>
+                    {!isLogin && password.length > 0 && (() => {
+                        const score = (password.length >= 6 ? 1 : 0) + (password.length >= 8 ? 1 : 0) + (/\d/.test(password) ? 1 : 0) + (/[^A-Za-z0-9]/.test(password) ? 1 : 0);
+                        const lbl = score <= 1 ? 'Weak' : score === 2 ? 'Fair' : score === 3 ? 'Good' : 'Strong';
+                        const cls = score <= 1 ? 'bg-red-500 w-1/4' : score === 2 ? 'bg-amber-500 w-2/4' : score === 3 ? 'bg-sky-500 w-3/4' : 'bg-emerald-500 w-full';
+                        return (
+                            <div className="pt-1 flex items-center gap-2">
+                                <div className="flex-1 h-1 bg-slate-200 rounded-full overflow-hidden">
+                                    <div className={`h-full transition-all ${cls}`} />
+                                </div>
+                                <span className="text-[9px] font-black uppercase text-slate-400">{lbl}</span>
+                            </div>
+                        );
+                    })()}
                 </div>
 
                 {!isLogin && (
                     <div className="space-y-0.5">
-                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Confirm Password</label>
+                        <label htmlFor="auth-confirm-password" className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Confirm Password</label>
                         <div className="relative">
                             <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                            <input type="password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
+                            <input id="auth-confirm-password" name="confirmPassword" autoComplete="new-password" type={showConfirmPass ? 'text' : 'password'} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
                                 placeholder="••••••••"
-                                className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
+                                className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-10 outline-none transition-all font-bold text-slate-900 text-sm" />
+                            <button type="button" onClick={() => setShowConfirmPass(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer" aria-label="Toggle confirm password visibility">
+                                {showConfirmPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
                         </div>
                     </div>
                 )}
@@ -725,6 +760,28 @@ const Login = () => {
                     </Btn>
                 </div>
             </form>
+
+            {isLogin && (
+                <div className="pt-1 text-center">
+                    {isAdminLogin ? (
+                        <button
+                            type="button"
+                            onClick={exitAdminLogin}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-[10px] font-black uppercase tracking-wider text-slate-700 hover:text-emerald-700 transition-colors cursor-pointer"
+                        >
+                            <ArrowLeft size={12} /> Back to User Login
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={enterAdminLogin}
+                            className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                        >
+                            <Shield size={12} /> Sign in as Admin
+                        </button>
+                    )}
+                </div>
+            )}
         </PageWrap>
     );
 };

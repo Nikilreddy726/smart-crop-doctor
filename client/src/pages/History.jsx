@@ -154,7 +154,7 @@ const History = () => {
         setLoading(false);
 
         try {
-            const res = await getHistory();
+            const res = await getHistory(user?.uid);
             const cloudData = Array.isArray(res) ? res : [];
             setHistoryItems(dedupeItems(localData, cloudData));
         } catch {

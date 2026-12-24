@@ -1,6 +1,18 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import { auth } from './firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { getUserPrefs, saveUserPrefs } from './api';
+
+const SYNC_PREFIXES = [
+    'mandi_watchlist_',
+    'mandi_targets_',
+    'agri_saved_shops_',
+    'weather_saved_locs_',
+    'fert_plans_',
+    'history_notes_',
+    'schemes_saved_',
+    'schemes_status_',
+];
 
 const AuthContext = createContext();
 
@@ -29,6 +41,54 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const logout = React.useCallback(() => signOut(auth), []);
+
+    // Automatic cross-device sync of user preferences via Firestore (user_prefs/{uid})
+    useEffect(() => {
+        if (!user?.uid) return;
+        const uid = user.uid;
+        let cancelled = false;
+
+        // 1. Pull cloud prefs into localStorage on login
+        getUserPrefs(uid)
+            .then((remote) => {
+                if (cancelled || !remote || typeof remote !== 'object') return;
+                SYNC_PREFIXES.forEach((prefix) => {
+                    const field = prefix.slice(0, -1); // e.g. mandi_watchlist
+                    if (remote[field] !== undefined) {
+                        const localKey = `${prefix}${uid}`;
+                        try {
+                            localStorage.setItem(localKey, JSON.stringify(remote[field]));
+                        } catch {
+                            // ignore quota errors
+                        }
+                    }
+                });
+            })
+            .catch(() => {});
+
+        // 2. Push local prefs snapshot periodically while user is active (every 60s + before tab closes)
+        const pushSnapshot = () => {
+            const payload = {};
+            SYNC_PREFIXES.forEach((prefix) => {
+                const raw = localStorage.getItem(`${prefix}${uid}`);
+                if (raw !== null) {
+                    try { payload[prefix.slice(0, -1)] = JSON.parse(raw); } catch { /* ignore */ }
+                }
+            });
+            if (Object.keys(payload).length > 0) {
+                saveUserPrefs(uid, payload).catch(() => {});
+            }
+        };
+
+        const syncInterval = setInterval(pushSnapshot, 60000);
+        window.addEventListener('beforeunload', pushSnapshot);
+
+        return () => {
+            cancelled = true;
+            clearInterval(syncInterval);
+            window.removeEventListener('beforeunload', pushSnapshot);
+        };
+    }, [user]);
 
     // Auto-logout on inactivity (15 minutes)
     useEffect(() => {

@@ -13,6 +13,7 @@ import Community from './pages/Community';
 import FertilizerCalculator from './pages/FertilizerCalculator';
 import FinancialTracker from './pages/FinancialTracker';
 import AgriShops from './pages/AgriShops';
+import Admin from './pages/Admin';
 import { LanguageProvider } from './services/LanguageContext';
 import { AuthProvider } from './services/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
@@ -60,6 +61,7 @@ function App() {
                 <Route path="/fertilizer" element={<FertilizerCalculator />} />
                 <Route path="/profit" element={<FinancialTracker />} />
                 <Route path="/shops" element={<AgriShops />} />
+                <Route path="/admin" element={<Admin />} />
               </Route>
             </Route>
           </Routes>

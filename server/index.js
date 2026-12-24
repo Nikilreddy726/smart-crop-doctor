@@ -406,11 +406,282 @@ app.delete('/api/profit-cycles/:id', async (req, res) => {
     }
 });
 
+// Cross-device User Preferences Sync (Firestore: user_prefs/{uid})
+const localUserPrefs = new Map();
+
+app.get('/api/user-prefs/:uid', async (req, res) => {
+    const uid = String(req.params.uid || '').trim();
+    if (!uid || uid === 'guest') return res.json({});
+    if (!db) return res.json(localUserPrefs.get(uid) || {});
+    try {
+        const doc = await db.collection('user_prefs').doc(uid).get();
+        return res.json(doc.exists ? (doc.data() || {}) : {});
+    } catch (e) {
+        console.error('Fetch user prefs error:', e.message);
+        return res.json(localUserPrefs.get(uid) || {});
+    }
+});
+
+app.put('/api/user-prefs/:uid', async (req, res) => {
+    const uid = String(req.params.uid || '').trim();
+    if (!uid || uid === 'guest') return res.status(400).json({ error: 'Valid uid required.' });
+    const data = req.body && typeof req.body === 'object' ? req.body : {};
+    const payload = { ...data, updatedAt: new Date().toISOString() };
+    if (!db) {
+        const merged = { ...(localUserPrefs.get(uid) || {}), ...payload };
+        localUserPrefs.set(uid, merged);
+        return res.json(merged);
+    }
+    try {
+        await db.collection('user_prefs').doc(uid).set(payload, { merge: true });
+        return res.json(payload);
+    } catch (e) {
+        console.error('Save user prefs error:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+// ─── Secure Admin Middleware & Routes ─────────────────────────────────────────
+const getAdminEmails = () =>
+    (process.env.ADMIN_EMAILS || 'admin317@gmail.com')
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+
+const requireAdmin = async (req, res, next) => {
+    if (!firebaseInitialized) {
+        return res.status(503).json({ error: 'Firebase Admin not initialized on server.' });
+    }
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+        return res.status(401).json({ error: 'Missing Authorization Bearer token.' });
+    }
+    try {
+        const decoded = await admin.auth().verifyIdToken(token);
+        const email = (decoded.email || '').toLowerCase();
+        const admins = getAdminEmails();
+        if (!admins.includes(email) && decoded.admin !== true) {
+            return res.status(403).json({ error: 'Admin access denied.' });
+        }
+        req.adminUser = decoded;
+        return next();
+    } catch (e) {
+        return res.status(401).json({ error: `Invalid auth token: ${e.message}` });
+    }
+};
+
+app.get('/api/admin/overview', requireAdmin, async (req, res) => {
+    try {
+        const [usersRes, postsSnap, shopsSnap, predsSnap, cyclesSnap] = await Promise.all([
+            admin.auth().listUsers(500),
+            db ? db.collection('community').get() : Promise.resolve({ docs: [] }),
+            db ? db.collection('shops').get() : Promise.resolve({ docs: [] }),
+            db ? db.collection('predictions').get() : Promise.resolve({ docs: [] }),
+            db ? db.collection('profit_cycles').get() : Promise.resolve({ docs: [] }),
+        ]);
+
+        const posts = postsSnap.docs.map(d => d.data());
+        const reportedPosts = posts.filter(p => (p.reportedCount || 0) > 0).length;
+
+        const diseaseCounts = new Map();
+        predsSnap.docs.forEach(d => {
+            const dis = d.data().disease;
+            if (dis && dis !== 'Healthy') diseaseCounts.set(dis, (diseaseCounts.get(dis) || 0) + 1);
+        });
+        const topDiseases = Array.from(diseaseCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6)
+            .map(([name, count]) => ({ name, count }));
+
+        return res.json({
+            counts: {
+                users: usersRes.users.length,
+                communityPosts: posts.length,
+                reportedPosts,
+                communityShops: shopsSnap.docs.length,
+                predictions: predsSnap.docs.length,
+                profitCycles: cyclesSnap.docs.length,
+            },
+            topDiseases,
+            health: {
+                firebase: firebaseInitialized,
+                agmarknetKey: Boolean(process.env.DATA_GOV_API_KEY),
+                googlePlacesKey: Boolean(process.env.GOOGLE_PLACES_API_KEY),
+                openWeatherKey: Boolean(process.env.OPENWEATHER_API_KEY),
+                geminiKey: Boolean(process.env.GEMINI_API_KEY),
+            },
+            adminEmail: req.adminUser.email,
+        });
+    } catch (e) {
+        console.error('Admin overview error:', e.message);
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+const localDeletedUsers = new Map();
+
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
+    try {
+        const [result, deletedSnap] = await Promise.all([
+            admin.auth().listUsers(500),
+            db ? db.collection('deleted_users').get() : Promise.resolve({ docs: [] }),
+        ]);
+
+        const deletedMap = new Map();
+        deletedSnap.docs.forEach(d => deletedMap.set(d.id, d.data()));
+        localDeletedUsers.forEach((val, key) => deletedMap.set(key, val));
+
+        const recycledUsers = Array.from(deletedMap.values())
+            .sort((a, b) => new Date(b.deletedAt || 0) - new Date(a.deletedAt || 0));
+
+        const users = result.users
+            .filter(u => !deletedMap.has(u.uid))
+            .map(u => ({
+                uid: u.uid,
+                email: u.email || '',
+                phoneNumber: u.phoneNumber || '',
+                displayName: u.displayName || '',
+                disabled: Boolean(u.disabled),
+                provider: u.providerData?.[0]?.providerId || 'password',
+                createdAt: u.metadata?.creationTime || '',
+                lastSignIn: u.metadata?.lastSignInTime || '',
+            }))
+            .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+        return res.json({ users, recycledUsers });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+// Soft-delete user into Recycle Bin (disables login + records in deleted_users)
+app.post('/api/admin/users/:uid/recycle', requireAdmin, async (req, res) => {
+    const { uid } = req.params;
+    if (uid === req.adminUser.uid) {
+        return res.status(400).json({ error: 'Cannot delete your own admin account.' });
+    }
+    try {
+        const record = await admin.auth().getUser(uid);
+        await admin.auth().updateUser(uid, { disabled: true });
+        const entry = {
+            uid: record.uid,
+            email: record.email || '',
+            phoneNumber: record.phoneNumber || '',
+            displayName: record.displayName || '',
+            provider: record.providerData?.[0]?.providerId || 'password',
+            createdAt: record.metadata?.creationTime || '',
+            deletedAt: new Date().toISOString(),
+            deletedBy: req.adminUser.email || 'admin',
+        };
+        if (db) {
+            await db.collection('deleted_users').doc(uid).set(entry);
+        } else {
+            localDeletedUsers.set(uid, entry);
+        }
+        return res.json({ success: true, user: entry });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+// Restore user from Recycle Bin (re-enables login with all data intact)
+app.post('/api/admin/users/:uid/restore', requireAdmin, async (req, res) => {
+    const { uid } = req.params;
+    try {
+        const updated = await admin.auth().updateUser(uid, { disabled: false });
+        if (db) {
+            await db.collection('deleted_users').doc(uid).delete();
+        } else {
+            localDeletedUsers.delete(uid);
+        }
+        return res.json({
+            success: true,
+            user: {
+                uid: updated.uid,
+                email: updated.email || '',
+                phoneNumber: updated.phoneNumber || '',
+                displayName: updated.displayName || '',
+                disabled: false,
+                provider: updated.providerData?.[0]?.providerId || 'password',
+                createdAt: updated.metadata?.creationTime || '',
+                lastSignIn: updated.metadata?.lastSignInTime || '',
+            },
+        });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+// Permanently delete user from Firebase Auth & Recycle Bin
+app.delete('/api/admin/users/:uid/permanent', requireAdmin, async (req, res) => {
+    const { uid } = req.params;
+    if (uid === req.adminUser.uid) {
+        return res.status(400).json({ error: 'Cannot permanently delete your own admin account.' });
+    }
+    try {
+        try {
+            await admin.auth().deleteUser(uid);
+        } catch (authErr) {
+            // If user already removed from Auth, still clean up recycle bin doc
+            if (authErr.code !== 'auth/user-not-found') throw authErr;
+        }
+        if (db) {
+            await db.collection('deleted_users').doc(uid).delete();
+        } else {
+            localDeletedUsers.delete(uid);
+        }
+        return res.json({ success: true });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.post('/api/admin/users/:uid/toggle', requireAdmin, async (req, res) => {
+    const { uid } = req.params;
+    const disabled = Boolean(req.body?.disabled);
+    if (uid === req.adminUser.uid) {
+        return res.status(400).json({ error: 'Cannot disable your own admin account.' });
+    }
+    try {
+        const updated = await admin.auth().updateUser(uid, { disabled });
+        return res.json({ uid: updated.uid, disabled: updated.disabled });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.get('/api/admin/shops', requireAdmin, async (req, res) => {
+    if (!db) return res.json({ shops: [] });
+    try {
+        const snap = await db.collection('shops').orderBy('timestamp', 'desc').limit(100).get();
+        return res.json({ shops: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
+app.delete('/api/admin/shops/:id', requireAdmin, async (req, res) => {
+    if (!db) return res.status(503).json({ error: 'Firestore not available.' });
+    try {
+        await db.collection('shops').doc(req.params.id).delete();
+        return res.json({ success: true });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    }
+});
+
 app.get('/api/predictions', async (req, res) => {
-    if (!db) return res.json(localPredictions);
+    const userId = String(req.query.userId || '').trim();
+    if (!db) {
+        return res.json(userId ? localPredictions.filter(p => !p.userId || p.userId === userId) : localPredictions);
+    }
     try {
         const snap = await db.collection('predictions').orderBy('timestamp', 'desc').get();
-        res.json(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (userId) {
+            return res.json(items.filter(p => p.userId === userId || !p.userId));
+        }
+        res.json(items);
     } catch (e) { res.json([]); }
 });
 

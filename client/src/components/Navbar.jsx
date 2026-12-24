@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Leaf, Menu, X, Globe } from 'lucide-react';
+import { Leaf, Menu, X, Globe, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
@@ -10,6 +10,7 @@ const Navbar = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
     const [showLanguage, setShowLanguage] = useState(false);
+    const langMenuRef = useRef(null);
     const location = useLocation();
     const { setLang, t, lang } = useLanguage();
     const { user, logout } = useAuth();
@@ -31,6 +32,26 @@ const Navbar = () => {
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
+
+    useEffect(() => {
+        if (!showLanguage) return;
+        const handleOutside = (e) => {
+            if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
+                setShowLanguage(false);
+            }
+        };
+        const handleKey = (e) => {
+            if (e.key === 'Escape') setShowLanguage(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        document.addEventListener('touchstart', handleOutside);
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.removeEventListener('mousedown', handleOutside);
+            document.removeEventListener('touchstart', handleOutside);
+            document.removeEventListener('keydown', handleKey);
+        };
+    }, [showLanguage]);
 
     // Navbar is natively translated via LanguageContext t(), so no Google Translate re-dispatch is needed here
 
@@ -60,6 +81,7 @@ const Navbar = () => {
     const isLoginPage = location.pathname === '/login';
     const isHomePage = location.pathname === '/';
     const showNavLinks = Boolean(user) && !isLoginPage && !isHomePage;
+    const isAdmin = Boolean(user?.email && user.email.toLowerCase() === 'admin317@gmail.com');
 
     return (
         <nav translate="no" className={`notranslate fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 backdrop-blur-md shadow-lg py-2' : 'bg-transparent py-4'
@@ -122,7 +144,7 @@ const Navbar = () => {
 
                         <div className="flex items-center shrink-0">
                         {/* Language Selector */}
-                        <div className={`relative notranslate shrink-0 ${showNavLinks ? 'ml-2 pl-2 border-l border-slate-200' : ''}`} translate="no">
+                        <div ref={langMenuRef} className={`relative notranslate shrink-0 ${showNavLinks ? 'ml-2 pl-2 border-l border-slate-200' : ''}`} translate="no">
                             <button
                                 onClick={() => setShowLanguage(!showLanguage)}
                                 className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-slate-100 transition-all text-slate-500 hover:text-green-600 focus:outline-none"
@@ -159,8 +181,23 @@ const Navbar = () => {
 
                         {!isLoginPage && (user ? (
                             <div className="flex items-center gap-2.5 ml-2 pl-2.5 border-l border-slate-200 shrink-0">
+                                {isAdmin && (
+                                    <Link
+                                        to="/admin"
+                                        title="Admin Control Panel"
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all shrink-0 border ${
+                                            location.pathname === '/admin'
+                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+                                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-600 hover:text-white'
+                                        }`}
+                                    >
+                                        <ShieldCheck size={12} /> Admin
+                                    </Link>
+                                )}
                                 <div className="flex flex-col items-center max-w-[100px] xl:max-w-[125px]">
-                                    <span className="text-[9px] font-black uppercase text-slate-400 whitespace-nowrap">{t('farmer')}</span>
+                                    <span className={`text-[9px] font-black uppercase whitespace-nowrap ${isAdmin ? 'text-indigo-600' : 'text-slate-400'}`}>
+                                        {isAdmin ? 'Admin' : t('farmer')}
+                                    </span>
                                     <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer')}</span>
                                 </div>
                                 <button

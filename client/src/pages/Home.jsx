@@ -1,12 +1,21 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { Camera, ShieldCheck, Globe, ChevronRight, Star, Leaf, Users, MessageSquare, BookOpen, Video, History, CloudSun, ShieldAlert, CheckCircle } from 'lucide-react';
+import { Camera, ChevronRight, Star, Leaf, Users, CloudSun, CheckCircle, TrendingUp, DollarSign, Beaker, Store, Landmark, Globe } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
 
+const SUPPORTED_LANGS = [
+    { code: 'en', label: 'English' },
+    { code: 'hi', label: 'हिंदी' },
+    { code: 'te', label: 'తెలుగు' },
+    { code: 'kn', label: 'ಕನ್ನಡ' },
+    { code: 'ta', label: 'தமிழ்' },
+    { code: 'ml', label: 'മലയാളം' },
+];
+
 const Home = () => {
-    const { t } = useLanguage();
+    const { t, lang, setLang } = useLanguage();
     const { user } = useAuth();
     const navigate = useNavigate();
 
@@ -30,59 +39,59 @@ const Home = () => {
     const features = [
         {
             icon: <Camera className="w-6 h-6 text-emerald-600" />,
-            title: t("aiDiseaseDetection") || "AI Disease Detection",
-            desc: t("aiDiseaseDetectionDesc") || "Identifies 40+ plant diseases with 95% accuracy! Upload a leaf photo to diagnose instantly.",
-            badge: t("accuracy95") || "95% Accuracy",
+            title: t("aiDiseaseDetection") || "Crop Disease Detection",
+            desc: "Upload a leaf photo to detect crop diseases, view severity heatmaps, and get clear treatment steps.",
+            badge: "Image CV",
             path: "/detect"
-        },
-        {
-            icon: <ShieldAlert className="w-6 h-6 text-indigo-600" />,
-            title: t("expertTreatmentPlans") || "Expert Treatment Plans",
-            desc: t("expertTreatmentPlansDesc") || "Tailored organic and chemical treatment advice verified by agricultural scientists. 🌾",
-            badge: t("expertAdvisory") || "Expert Advisory",
-            path: "/detect"
-        },
-        {
-            icon: <Users className="w-6 h-6 text-blue-600" />,
-            title: t("communityForum") || "Community Forum",
-            desc: t("communityForumDesc") || "Share your experience, discuss problems, and learn together with other farmers. 🗣️",
-            badge: t("activeCommunity") || "Active Community",
-            path: "/community"
-        },
-        {
-            icon: <MessageSquare className="w-6 h-6 text-rose-600" />,
-            title: t("liveConsultations") || "Live Consultations",
-            desc: t("liveConsultationsDesc") || "Get in touch with qualified plant pathologists and agricultural experts in real time. 👨‍⚕️",
-            badge: t("realtimeSupport") || "Real-time Support",
-            path: "/community"
-        },
-        {
-            icon: <BookOpen className="w-6 h-6 text-amber-600" />,
-            title: t("plantEncyclopedia") || "Plant Encyclopedia",
-            desc: t("plantEncyclopediaDesc") || "Searchable database containing detailed symptoms, preventions, and treatments for 100+ diseases. 📚",
-            badge: t("comprehensive") || "Comprehensive",
-            path: "/schemes"
-        },
-        {
-            icon: <Video className="w-6 h-6 text-orange-600" />,
-            title: t("educationalVideos") || "Educational Videos",
-            desc: t("educationalVideosDesc") || "Learn modern organic farming, soil diagnostics, pest management, and cultivation tips. 🎥",
-            badge: t("videoLibrary") || "Video Library",
-            path: "/community"
-        },
-        {
-            icon: <History className="w-6 h-6 text-teal-600" />,
-            title: t("historicalTracking") || "Historical Tracking",
-            desc: t("historicalTrackingDesc") || "Monitor plant health over time, view past predictions, and track your recovery rates. 📊",
-            badge: t("secureCloud") || "Secure Cloud",
-            path: "/history"
         },
         {
             icon: <CloudSun className="w-6 h-6 text-cyan-600" />,
-            title: t("mlAgriIntel") || "ML Agricultural Intelligence",
-            desc: t("mlAgriIntelDesc") || "Optimized crop yield predictions, soil data analysis, and hyper-local live weather parameters. 🌤️",
-            badge: t("smartAnalytics") || "Smart Analytics",
+            title: "Live Weather & Spraying",
+            desc: "Real 7-day forecast, 12-hour rain/temp chart, UV index, fungal alerts, and daily best spray windows.",
+            badge: "Open-Meteo",
             path: "/weather"
+        },
+        {
+            icon: <TrendingUp className="w-6 h-6 text-amber-600" />,
+            title: "Live Mandi Prices",
+            desc: "Track 1,000+ daily Agmarknet rates, compare markets by chart, save watchlists, and set target alerts.",
+            badge: "Agmarknet",
+            path: "/mandi"
+        },
+        {
+            icon: <DollarSign className="w-6 h-6 text-indigo-600" />,
+            title: "Profit Tracker",
+            desc: "Itemized costs, break-even price, MSP check, KCC loan interest, charts, and cloud-synced crop cycles.",
+            badge: "Cloud Sync",
+            path: "/profit"
+        },
+        {
+            icon: <Beaker className="w-6 h-6 text-teal-600" />,
+            title: "Fertilizer Calculator",
+            desc: "18+ crops with bag counts, subsidized MRP estimate, Soil NPK adjustment, and 3-stage split schedules.",
+            badge: "18+ Crops",
+            path: "/fertilizer"
+        },
+        {
+            icon: <Store className="w-6 h-6 text-blue-600" />,
+            title: "Nearby Agri-Shops Map",
+            desc: "Real Google Maps dealers around your live GPS point with 500m / 1km / 5km circle & in-map directions.",
+            badge: "Live Map",
+            path: "/shops"
+        },
+        {
+            icon: <Landmark className="w-6 h-6 text-rose-600" />,
+            title: "Government Schemes",
+            desc: "24 Central & State schemes with 3-tap eligibility matcher, checklists, portals, and application tracker.",
+            badge: "24 Schemes",
+            path: "/schemes"
+        },
+        {
+            icon: <Users className="w-6 h-6 text-emerald-700" />,
+            title: "Community & History",
+            desc: "Ask fellow farmers with voice typing & photos, mark solved answers, and compare past crop scans.",
+            badge: "Voice + Photos",
+            path: "/community"
         }
     ];
 
@@ -142,21 +151,47 @@ const Home = () => {
                         </button>
                     </motion.div>
 
-                    {/* Quick trust metrics */}
-                    <div className="flex items-center gap-6 pt-4 border-t border-slate-200/60 max-w-md">
+                    {/* Supported Language Switcher Pills */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-slate-400 mr-1">
+                            <Globe size={12} /> Languages:
+                        </span>
+                        {SUPPORTED_LANGS.map(l => (
+                            <button
+                                key={l.code}
+                                type="button"
+                                onClick={() => setLang(l.code)}
+                                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                                    lang === l.code
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-400'
+                                }`}
+                            >
+                                {l.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Honest product metrics */}
+                    <div className="flex flex-wrap items-center gap-6 pt-4 border-t border-slate-200/60 max-w-lg">
                         <div className="space-y-1">
-                            <p className="text-xl font-black text-slate-800">20k+</p>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t("activeFarmers") || "Active Farmers"}</p>
+                            <p className="text-xl font-black text-slate-800">1,000+</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Live Mandis</p>
                         </div>
                         <div className="w-px h-8 bg-slate-200"></div>
                         <div className="space-y-1">
-                            <p className="text-xl font-black text-slate-800">95%</p>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t("accuracyRating") || "Accuracy Rating"}</p>
+                            <p className="text-xl font-black text-slate-800">24</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Govt Schemes</p>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200"></div>
+                        <div className="space-y-1">
+                            <p className="text-xl font-black text-slate-800">6</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Languages</p>
                         </div>
                         <div className="w-px h-8 bg-slate-200"></div>
                         <div className="space-y-1">
                             <p className="text-xl font-black text-emerald-600">Free</p>
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t("coreScanUtility") || "Core Scan Utility"}</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">For Farmers</p>
                         </div>
                     </div>
                 </div>
@@ -177,7 +212,7 @@ const Home = () => {
                             {/* Top info bar */}
                             <div className="p-4 bg-slate-950/60 backdrop-blur-md flex items-center justify-between text-white text-[10px] font-black uppercase tracking-widest border-b border-white/5 z-10">
                                 <span className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div> {t("liveScanner") || "Live Scanner"}</span>
-                                <span>BIO-SCAN v8.0</span>
+                                <span>CV ENGINE v3.0</span>
                             </div>
 
                             {/* Leaf background image with moving scan laser line */}

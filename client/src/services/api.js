@@ -38,8 +38,8 @@ export const detectDisease = async (imageFile, location = null, crop = '') => {
     return performDetection();
 };
 
-export const getHistory = async () => {
-    const response = await api.get('/predictions');
+export const getHistory = async (userId = null) => {
+    const response = await api.get('/predictions', { params: userId ? { userId } : undefined });
     return response.data;
 };
 
@@ -310,6 +310,60 @@ export const saveProfitCycle = async (cycle) => {
 
 export const deleteProfitCycle = async (id, userId) => {
     const response = await api.delete(`/profit-cycles/${encodeURIComponent(id)}`, { params: { userId } });
+    return response.data;
+};
+
+// Cross-device User Preferences Sync
+export const getUserPrefs = async (uid) => {
+    const response = await api.get(`/user-prefs/${encodeURIComponent(uid)}`);
+    return response.data;
+};
+
+export const saveUserPrefs = async (uid, prefs) => {
+    const response = await api.put(`/user-prefs/${encodeURIComponent(uid)}`, prefs);
+    return response.data;
+};
+
+// Secure Admin API Helpers (require Firebase ID token of whitelisted admin email)
+const authHeaders = (idToken) => ({ headers: { Authorization: `Bearer ${idToken}` } });
+
+export const getAdminOverview = async (idToken) => {
+    const response = await api.get('/admin/overview', authHeaders(idToken));
+    return response.data;
+};
+
+export const getAdminUsers = async (idToken) => {
+    const response = await api.get('/admin/users', authHeaders(idToken));
+    return response.data;
+};
+
+export const toggleAdminUserDisabled = async (idToken, uid, disabled) => {
+    const response = await api.post(`/admin/users/${encodeURIComponent(uid)}/toggle`, { disabled }, authHeaders(idToken));
+    return response.data;
+};
+
+export const recycleAdminUser = async (idToken, uid) => {
+    const response = await api.post(`/admin/users/${encodeURIComponent(uid)}/recycle`, {}, authHeaders(idToken));
+    return response.data;
+};
+
+export const restoreAdminUser = async (idToken, uid) => {
+    const response = await api.post(`/admin/users/${encodeURIComponent(uid)}/restore`, {}, authHeaders(idToken));
+    return response.data;
+};
+
+export const permanentDeleteAdminUser = async (idToken, uid) => {
+    const response = await api.delete(`/admin/users/${encodeURIComponent(uid)}/permanent`, authHeaders(idToken));
+    return response.data;
+};
+
+export const getAdminShops = async (idToken) => {
+    const response = await api.get('/admin/shops', authHeaders(idToken));
+    return response.data;
+};
+
+export const deleteAdminShop = async (idToken, id) => {
+    const response = await api.delete(`/admin/shops/${encodeURIComponent(id)}`, authHeaders(idToken));
     return response.data;
 };
 

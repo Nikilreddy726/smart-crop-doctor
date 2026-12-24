@@ -3,11 +3,12 @@ import {
     CheckCircle, AlertTriangle, Sparkles, X, ShieldCheck, Camera, Leaf,
     Activity, AlertCircle, Droplets, ArrowRight, ScanLine, Microscope,
     FlaskConical, Zap, FileCheck, ChevronRight, RotateCcw, Save,
-    MessageSquare, Layers, CheckSquare, Square, ShieldAlert
+    MessageSquare, Layers, CheckSquare, Square, ShieldAlert, ThumbsUp, ThumbsDown,
+    Plus, Upload, Share2, Printer
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { verifyPlantImage } from '../services/imageVerification';
-import { savePrediction, detectDisease, normalizeConfidencePct } from '../services/api';
+import { savePrediction, detectDisease, normalizeConfidencePct, submitDetectionFeedback } from '../services/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
@@ -16,6 +17,16 @@ const CROP_OPTIONS = [
     'Auto-Detect', 'Tomato', 'Potato', 'Rice', 'Wheat', 'Maize',
     'Cotton', 'Chilli', 'Onion', 'Grapes', 'Banana', 'Groundnut',
     'Beans', 'Sugarcane', 'Mango'
+];
+
+const PLANT_PARTS = ['Leaf', 'Stem', 'Fruit', 'Root'];
+const QUICK_SYMPTOMS = [
+    'Yellow Halo',
+    'White Powder',
+    'Leaf Curl',
+    'Insects Seen',
+    'Wet/Dark Spots',
+    'Wilting'
 ];
 
 const STEPS = [
@@ -80,32 +91,160 @@ const HeatmapOverlay = ({ grid, visible }) => {
     );
 };
 
+const LAST_SCAN_KEY = 'scd_last_detect_scan';
+
+const readSavedScan = () => {
+    try {
+        const raw = sessionStorage.getItem(LAST_SCAN_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.result || parsed.result.__error) return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+};
+
+const toPersistableDataUrl = (url) =>
+    new Promise((resolve) => {
+        if (!url) return resolve(null);
+        if (url.startsWith('data:')) return resolve(url);
+        const img = new window.Image();
+        img.onload = () => {
+            try {
+                const maxDim = 640;
+                let { width, height } = img;
+                if (width > maxDim || height > maxDim) {
+                    const ratio = Math.min(maxDim / width, maxDim / height);
+                    width = Math.round(width * ratio);
+                    height = Math.round(height * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d')?.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/jpeg', 0.72));
+            } catch {
+                resolve(null);
+            }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+
 const Detection = () => {
     const { t, lang } = useLanguage();
     const { user } = useAuth();
     const navigate = useNavigate();
 
-    const [selectedCrop, setSelectedCrop] = useState('Auto-Detect');
+    const initialScan = readSavedScan();
+    const [selectedCrop, setSelectedCrop] = useState(initialScan?.selectedCrop || 'Auto-Detect');
     const [selectedFile, setSelectedFile] = useState(null);
-    const [preview, setPreview] = useState(null);
+    const [preview, setPreview] = useState(initialScan?.previewDataUrl || null);
+    const [closeupFile, setCloseupFile] = useState(null);
+    const [closeupPreview, setCloseupPreview] = useState(null);
+    const [plantPart, setPlantPart] = useState(initialScan?.plantPart || 'Leaf');
+    const [preSymptoms, setPreSymptoms] = useState(initialScan?.preSymptoms || []);
+    const [feedbackState, setFeedbackState] = useState(initialScan?.feedbackState || null); // null | 'yes' | 'no'
+    const [treatTab, setTreatTab] = useState(initialScan?.treatTab || 'organic'); // 'organic' | 'chemical' | 'prevention'
     const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState(null);
+    const [result, setResult] = useState(initialScan?.result || null);
     const [isDragging, setIsDragging] = useState(false);
-    const [saved, setSaved] = useState(false);
+    const [saved, setSaved] = useState(Boolean(initialScan?.saved));
     const [isValidPlant, setIsValidPlant] = useState(true);
     const [verificationMessage, setVerificationMessage] = useState(null);
-    const [photoQuality, setPhotoQuality] = useState(null);
+    const [photoQuality, setPhotoQuality] = useState(initialScan?.photoQuality || null);
     const [isVerifying, setIsVerifying] = useState(false);
     const [processingStage, setProcessingStage] = useState(0);
     const [processingMessage, setProcessingMessage] = useState('');
-    const [showHeatmap, setShowHeatmap] = useState(true);
-    const [checkedSymptoms, setCheckedSymptoms] = useState({});
+    const [showHeatmap, setShowHeatmap] = useState(false);
+    const [checkedSymptoms, setCheckedSymptoms] = useState(initialScan?.checkedSymptoms || {});
 
     useEffect(() => {
         return () => {
-            if (preview) URL.revokeObjectURL(preview);
+            if (preview && preview.startsWith('blob:')) URL.revokeObjectURL(preview);
         };
     }, [preview]);
+
+    // Persist active scan result in sessionStorage so switching back to English
+    // (which reloads to clear Google Translate DOM) keeps the scan & preview intact.
+    useEffect(() => {
+        if (!result || result.__error) return;
+        let cancelled = false;
+        const persist = async () => {
+            const previewDataUrl = await toPersistableDataUrl(preview);
+            if (cancelled) return;
+            try {
+                sessionStorage.setItem(LAST_SCAN_KEY, JSON.stringify({
+                    result,
+                    previewDataUrl,
+                    selectedCrop,
+                    plantPart,
+                    preSymptoms,
+                    feedbackState,
+                    treatTab,
+                    saved,
+                    photoQuality,
+                    checkedSymptoms
+                }));
+            } catch {
+                // Storage quota exceeded — try saving without embedded image
+                try {
+                    sessionStorage.setItem(LAST_SCAN_KEY, JSON.stringify({
+                        result,
+                        previewDataUrl: null,
+                        selectedCrop,
+                        plantPart,
+                        preSymptoms,
+                        feedbackState,
+                        treatTab,
+                        saved,
+                        photoQuality,
+                        checkedSymptoms
+                    }));
+                } catch {
+                    // ignore
+                }
+            }
+        };
+        persist();
+        return () => { cancelled = true; };
+    }, [result, preview, selectedCrop, plantPart, preSymptoms, feedbackState, treatTab, saved, photoQuality, checkedSymptoms]);
+
+    useEffect(() => {
+        return () => {
+            if (closeupPreview) URL.revokeObjectURL(closeupPreview);
+        };
+    }, [closeupPreview]);
+
+    const handleCloseupChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !file.type.startsWith('image/')) return;
+        if (closeupPreview) URL.revokeObjectURL(closeupPreview);
+        setCloseupFile(file);
+        setCloseupPreview(URL.createObjectURL(file));
+    };
+
+    const togglePreSymptom = (sym) => {
+        setPreSymptoms(prev => prev.includes(sym) ? prev.filter(s => s !== sym) : [...prev, sym]);
+    };
+
+    const handleFeedback = async (wasCorrect) => {
+        if (!result || feedbackState) return;
+        setFeedbackState(wasCorrect ? 'yes' : 'no');
+        try {
+            await submitDetectionFeedback({
+                predictionId: result.id || null,
+                disease: result.disease,
+                crop: result.crop,
+                engine: result.engine,
+                wasCorrect,
+                userId: user?.uid || null
+            });
+        } catch (err) {
+            console.warn('Feedback submit skipped:', err.message);
+        }
+    };
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0];
@@ -134,7 +273,7 @@ const Detection = () => {
         setResult(null);
         setSaved(false);
         setCheckedSymptoms({});
-        setShowHeatmap(true);
+        setShowHeatmap(false);
         setIsValidPlant(true);
         setVerificationMessage(null);
         setPhotoQuality(null);
@@ -171,6 +310,48 @@ const Detection = () => {
 
     const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
+    const handleWhatsAppShare = () => {
+        if (!result || result.disease === 'Not a Crop') return;
+        const orgList = (result.recommendations?.organic_solutions || []).slice(0, 3).map(s => `• ${s}`).join('\n');
+        const chemList = (result.recommendations?.pesticides || []).slice(0, 3).map(s => `• ${s}`).join('\n');
+        const text = [
+            `🌿 *Smart Crop Doctor Report*`,
+            `Crop: ${result.crop || 'Unknown'}`,
+            `Diagnosis: *${result.disease}*${Number.isFinite(result.confidence) ? ` (${result.confidence}%)` : ''}`,
+            `Risk Level: ${result.severity || 'Unknown'}`,
+            orgList ? `\n🟢 *Organic:*\n${orgList}` : '',
+            chemList ? `\n🧪 *Chemical:*\n${chemList}` : '',
+            `\nDiagnosed via https://smart-doctor-crop.web.app/detect`
+        ].filter(Boolean).join('\n');
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    };
+
+    const handlePrintReport = () => {
+        if (!result || result.disease === 'Not a Crop') return;
+        const win = window.open('', '_blank', 'width=800,height=900');
+        if (!win) return;
+        const org = (result.recommendations?.organic_solutions || []).map(x => `<li>${x}</li>`).join('') || '<li>Regular monitoring</li>';
+        const chem = (result.recommendations?.pesticides || []).map(x => `<li>${x}</li>`).join('') || '<li>No chemical treatment required</li>';
+        const prev = (result.recommendations?.preventive_steps || []).map(x => `<li>${x}</li>`).join('') || '<li>Maintain proper spacing & irrigation</li>';
+        win.document.write(`<!doctype html><html><head><title>Smart Crop Doctor Report</title>
+<style>body{font-family:Arial,sans-serif;padding:32px;color:#0f172a;max-width:720px;margin:auto}h1{color:#047857;margin:0 0 4px}h2{margin:18px 0 6px;font-size:15px;color:#1e293b;border-bottom:1px solid #e2e8f0;padding-bottom:4px}.meta{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:16px 0}ul{margin:6px 0;padding-left:20px}li{margin:4px 0;font-size:13px}.foot{margin-top:28px;font-size:11px;color:#64748b}</style>
+</head><body>
+<h1>Smart Crop Doctor — Diagnosis Report</h1>
+<div class="meta">
+  <strong>Crop:</strong> ${result.crop || 'Unknown'} &nbsp;|&nbsp;
+  <strong>Disease:</strong> ${result.disease} &nbsp;|&nbsp;
+  <strong>Confidence:</strong> ${Number.isFinite(result.confidence) ? result.confidence + '%' : 'N/A'} &nbsp;|&nbsp;
+  <strong>Risk:</strong> ${result.severity || 'Unknown'}
+</div>
+${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong> ${result.reasoning}</p>` : ''}
+<h2>Biological / Organic Control</h2><ul>${org}</ul>
+<h2>Chemical Treatment</h2><ul>${chem}</ul>
+<h2>Preventive Steps</h2><ul>${prev}</ul>
+<p class="foot">Generated on ${new Date().toLocaleString()} · Always follow label dosage & safety instructions. Consult your local KVK for severe outbreaks.</p>
+<script>window.onload=()=>window.print()</script></body></html>`);
+        win.document.close();
+    };
+
     const handleUpload = async () => {
         if (!selectedFile) {
             setResult({ __error: true, message: 'Please select a leaf image before starting detection.' });
@@ -189,7 +370,11 @@ const Detection = () => {
         setProcessingMessage('Photo loaded & validated');
 
         try {
-            const apiPromise = detectDisease(selectedFile, null, selectedCrop);
+            const apiPromise = detectDisease(selectedFile, null, selectedCrop, {
+                closeupFile,
+                plantPart: plantPart.toLowerCase(),
+                symptoms: preSymptoms
+            });
 
             await sleep(280);
             setProcessingStage(2);
@@ -265,7 +450,7 @@ const Detection = () => {
                 },
                 imageUrl: preview
             });
-            setShowHeatmap(true);
+            setShowHeatmap(false);
         } catch (error) {
             console.error('Disease detection failed:', error);
             setResult({
@@ -321,9 +506,17 @@ const Detection = () => {
     };
 
     const resetAll = () => {
-        if (preview) URL.revokeObjectURL(preview);
+        try { sessionStorage.removeItem(LAST_SCAN_KEY); } catch { /* ignore */ }
+        if (preview && preview.startsWith('blob:')) URL.revokeObjectURL(preview);
+        if (closeupPreview && closeupPreview.startsWith('blob:')) URL.revokeObjectURL(closeupPreview);
         setSelectedFile(null);
         setPreview(null);
+        setCloseupFile(null);
+        setCloseupPreview(null);
+        setPlantPart('Leaf');
+        setPreSymptoms([]);
+        setFeedbackState(null);
+        setTreatTab('organic');
         setResult(null);
         setSaved(false);
         setCheckedSymptoms({});
@@ -403,38 +596,55 @@ const Detection = () => {
                         {/* Drop Zone / Preview */}
                         <div className="p-5 space-y-4">
                             {!preview ? (
-                                <label
-                                    className={`relative flex flex-col items-center justify-center min-h-[320px] rounded-2xl border-2 border-dashed cursor-pointer transition-all duration-300 ${
+                                <div
+                                    className={`relative flex flex-col items-center justify-center min-h-[340px] rounded-2xl border-2 border-dashed transition-all duration-300 p-5 space-y-5 ${
                                         isDragging
                                             ? 'border-emerald-500 bg-emerald-50 scale-[1.01]'
-                                            : 'border-slate-200 hover:border-emerald-300 hover:bg-slate-50 bg-slate-50/50'
+                                            : 'border-slate-200 hover:border-emerald-300 bg-slate-50/50'
                                     }`}
                                     onDragOver={handleDragOver}
                                     onDragLeave={handleDragLeave}
                                     onDrop={handleDrop}
                                 >
-                                    <div className="flex flex-col items-center gap-5 text-center p-6 pointer-events-none">
+                                    <div className="flex flex-col items-center gap-3 text-center">
                                         <motion.div
                                             animate={{ y: isDragging ? -8 : 0 }}
-                                            className={`w-20 h-20 rounded-2xl flex items-center justify-center transition-colors ${isDragging ? 'bg-emerald-500' : 'bg-slate-100'}`}
+                                            className={`w-16 h-16 rounded-2xl flex items-center justify-center transition-colors ${isDragging ? 'bg-emerald-500' : 'bg-emerald-100'}`}
                                         >
-                                            <Camera size={36} className={isDragging ? 'text-white' : 'text-emerald-600'} />
+                                            <Camera size={32} className={isDragging ? 'text-white' : 'text-emerald-700'} />
                                         </motion.div>
                                         <div>
-                                            <p className="text-xl font-black text-slate-800">
-                                                {isDragging ? '📂 Drop to Scan!' : '📸 Upload Leaf Photo'}
+                                            <p className="text-lg font-black text-slate-800">
+                                                {isDragging ? 'Drop Photo to Scan!' : 'Capture or Upload Leaf'}
                                             </p>
-                                            <p className="text-xs text-slate-400 mt-1 font-semibold">Drag & drop or click to browse</p>
-                                            <p className="text-[10px] text-slate-300 mt-0.5">JPG, PNG, WEBP — up to 10MB</p>
-                                        </div>
-                                        <div className="flex gap-3 text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                                            <span className="bg-white border border-slate-200 px-3 py-1.5 rounded-lg">🌿 Leaf</span>
-                                            <span className="bg-white border border-slate-200 px-3 py-1.5 rounded-lg">☀️ Good Lighting</span>
-                                            <span className="bg-white border border-slate-200 px-3 py-1.5 rounded-lg">🔍 Close-up</span>
+                                            <p className="text-[11px] text-slate-400 mt-0.5 font-semibold">JPG, PNG, WEBP — up to 10MB</p>
                                         </div>
                                     </div>
-                                    <input type="file" className="hidden" onChange={handleFileChange} accept="image/*" />
-                                </label>
+
+                                    {/* Direct Camera + Gallery Buttons */}
+                                    <div className="w-full grid grid-cols-2 gap-2.5">
+                                        <label className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase tracking-wider cursor-pointer shadow-md shadow-emerald-100 transition-all active:scale-95">
+                                            <Camera size={15} /> Open Camera
+                                            <input type="file" className="hidden" onChange={handleFileChange} accept="image/*" capture="environment" />
+                                        </label>
+                                        <label className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 text-xs font-black uppercase tracking-wider cursor-pointer transition-all active:scale-95">
+                                            <Upload size={15} /> Gallery
+                                            <input type="file" className="hidden" onChange={handleFileChange} accept="image/*" />
+                                        </label>
+                                    </div>
+
+                                    {/* Good vs Bad Photo Framing Guide */}
+                                    <div className="w-full grid grid-cols-2 gap-2 pt-1">
+                                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-2.5 text-center space-y-0.5">
+                                            <p className="text-[10px] font-black text-emerald-700">✅ Good Photo</p>
+                                            <p className="text-[9.5px] font-semibold text-emerald-800/80 leading-tight">Single leaf, 15–20 cm, bright daylight</p>
+                                        </div>
+                                        <div className="bg-rose-50/80 border border-rose-200 rounded-xl p-2.5 text-center space-y-0.5">
+                                            <p className="text-[10px] font-black text-rose-700">❌ Avoid</p>
+                                            <p className="text-[9.5px] font-semibold text-rose-800/80 leading-tight">Blurry, dark flash, or far-away field</p>
+                                        </div>
+                                    </div>
+                                </div>
                             ) : (
                                 <div className="space-y-4">
                                     {/* Image Preview + Plantix Scan Effects + Heatmap */}
@@ -494,7 +704,7 @@ const Detection = () => {
                                                     showHeatmap ? 'bg-emerald-600 text-white' : 'bg-white/90 text-slate-700 hover:bg-white'
                                                 }`}
                                             >
-                                                <Layers size={12} /> {showHeatmap ? 'Hide Zones' : 'Show Zones'}
+                                                <Layers size={12} /> {showHeatmap ? 'Hide Approx. Zones' : 'Approx. Zones (CV)'}
                                             </button>
                                         )}
 
@@ -508,16 +718,126 @@ const Detection = () => {
                                     </div>
 
                                     {result && result.overlay_grid && result.disease !== 'Not a Crop' && showHeatmap && (
-                                        <div className="flex flex-wrap items-center justify-center gap-2 bg-slate-50 rounded-xl p-2 border border-slate-100 text-[10px] font-bold text-slate-500">
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500/70" /> Healthy</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-400" /> Yellowing</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500" /> Necrosis</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500" /> Rust</span>
-                                            <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-sky-400" /> Powdery</span>
+                                        <div className="bg-slate-50 rounded-xl p-2 border border-slate-100 text-[10px] font-bold text-slate-500 space-y-1">
+                                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500/70" /> Healthy</span>
+                                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-400" /> Yellowing</span>
+                                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500" /> Necrosis</span>
+                                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-orange-500" /> Rust</span>
+                                                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-sky-400" /> Powdery</span>
+                                            </div>
+                                            <p className="text-center text-[9px] text-slate-400 font-semibold">Color-based heuristic preview — not pixel-level segmentation.</p>
+                                        </div>
+                                    )}
+
+                                    {!result && photoQuality && !isVerifying && (
+                                        <div className={`rounded-2xl p-3 border text-xs space-y-1.5 ${
+                                            photoQuality.score >= 80
+                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                : photoQuality.score >= 55
+                                                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                                        }`}>
+                                            <div className="flex items-center justify-between font-black uppercase tracking-wider text-[10px]">
+                                                <span>Photo Quality Check</span>
+                                                <span>{photoQuality.score}/100</span>
+                                            </div>
+                                            <div className="w-full h-1.5 bg-white/80 rounded-full overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full ${photoQuality.score >= 80 ? 'bg-emerald-500' : photoQuality.score >= 55 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                                                    style={{ width: `${photoQuality.score}%` }}
+                                                />
+                                            </div>
+                                            {photoQuality.warnings?.length > 0 ? (
+                                                <ul className="space-y-0.5 text-[10px] font-semibold leading-snug">
+                                                    {photoQuality.warnings.map((w, i) => <li key={i}>• {w}</li>)}
+                                                </ul>
+                                            ) : (
+                                                <p className="text-[10px] font-semibold">Clear lighting & framing — ready for accurate diagnosis.</p>
+                                            )}
                                         </div>
                                     )}
 
                                     {!result && (
+                                        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Boost Accuracy (Optional)</p>
+                                                <select
+                                                    value={selectedCrop}
+                                                    onChange={(e) => setSelectedCrop(e.target.value)}
+                                                    aria-label="Select crop"
+                                                    className="bg-white border border-emerald-200 rounded-lg px-2 py-1 text-[10px] font-black text-emerald-700 outline-none focus:border-emerald-500 cursor-pointer"
+                                                >
+                                                    {CROP_OPTIONS.map(c => (
+                                                        <option key={c} value={c}>{c}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            {/* Optional 2nd close-up photo */}
+                                            <div className="flex items-center gap-2.5">
+                                                {closeupPreview ? (
+                                                    <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-emerald-300 shrink-0">
+                                                        <img src={closeupPreview} alt="Close-up" className="w-full h-full object-cover" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { URL.revokeObjectURL(closeupPreview); setCloseupFile(null); setCloseupPreview(null); }}
+                                                            className="absolute top-0 right-0 bg-red-600 text-white p-0.5 rounded-bl-md"
+                                                            title="Remove close-up"
+                                                        >
+                                                            <X size={10} />
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-700 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors">
+                                                        <Plus size={12} /> Add Close-Up Photo
+                                                        <input type="file" className="hidden" accept="image/*" onChange={handleCloseupChange} />
+                                                    </label>
+                                                )}
+                                                <span className="text-[10px] font-semibold text-slate-500 leading-tight">
+                                                    {closeupPreview ? 'Close-up attached for cross-check.' : 'Close-up of spots improves accuracy.'}
+                                                </span>
+                                            </div>
+
+                                            {/* Plant Part */}
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {PLANT_PARTS.map((p) => (
+                                                    <button
+                                                        key={p}
+                                                        type="button"
+                                                        onClick={() => setPlantPart(p)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-black border transition-all ${
+                                                            plantPart === p ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                                        }`}
+                                                    >
+                                                        {p}
+                                                    </button>
+                                                ))}
+                                            </div>
+
+                                            {/* Quick Symptoms */}
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {QUICK_SYMPTOMS.map((sym) => {
+                                                    const active = preSymptoms.includes(sym);
+                                                    return (
+                                                        <button
+                                                            key={sym}
+                                                            type="button"
+                                                            onClick={() => togglePreSymptom(sym)}
+                                                            className={`px-2 py-1 rounded-lg text-[9.5px] font-bold border transition-all ${
+                                                                active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-500 border-slate-200 hover:border-emerald-300'
+                                                            }`}
+                                                        >
+                                                            {active ? '✓ ' : ''}{sym}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {!result && (
+                                        <div className="sticky bottom-3 z-30 lg:static">
                                         <motion.button
                                             initial={{ opacity: 0, y: 8 }}
                                             animate={{ opacity: 1, y: 0 }}
@@ -538,6 +858,7 @@ const Detection = () => {
                                             )}
                                             {loading ? 'Analyzing...' : isVerifying ? 'Verifying Image...' : !isValidPlant ? '⚠️ Analyze Anyway' : '🔬 Analyze Disease'}
                                         </motion.button>
+                                        </div>
                                     )}
                                 </div>
                             )}
@@ -718,7 +1039,7 @@ const Detection = () => {
                                         <div className="relative z-10">
                                             <div className="flex flex-wrap items-center gap-2 mb-1">
                                                 <span className="text-[10px] font-black tracking-[0.2em] uppercase bg-white/20 px-2.5 py-0.5 rounded-full">
-                                                    BIO-SCAN 8.0 · DIAGNOSIS
+                                                    {result.engine_label || (result.engine === 'gemini-vision' ? 'Gemini Vision AI' : 'BIO-SCAN 8.0')} · DIAGNOSIS
                                                 </span>
                                                 {result.urgency && (
                                                     <span className="text-[10px] font-bold bg-black/20 px-2.5 py-0.5 rounded-full">
@@ -759,10 +1080,20 @@ const Detection = () => {
                                 {Number.isFinite(result.confidence) && result.disease !== 'Not a Crop' && (
                                     <div className="bg-white rounded-2xl border border-slate-200 shadow p-5 space-y-4">
                                         <div>
-                                            <div className="flex items-center justify-between mb-2">
-                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">AI Confidence Score</p>
-                                                <p className="text-sm font-black text-emerald-700">{result.confidence}%</p>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">AI Assessment Match</p>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                                                        result.confidence >= 80 ? 'bg-emerald-100 text-emerald-700'
+                                                            : result.confidence >= 60 ? 'bg-amber-100 text-amber-700'
+                                                                : 'bg-rose-100 text-rose-700'
+                                                    }`}>
+                                                        {result.confidence >= 80 ? 'High Match' : result.confidence >= 60 ? 'Moderate' : 'Low Match'}
+                                                    </span>
+                                                    <p className="text-sm font-black text-emerald-700">~{result.confidence}%</p>
+                                                </div>
                                             </div>
+                                            <p className="text-[10px] text-slate-400 font-semibold mb-2">Estimated visual match — not a lab-verified probability.</p>
                                             <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                                                 <motion.div
                                                     className="h-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-green-400"
@@ -773,21 +1104,86 @@ const Detection = () => {
                                             </div>
                                         </div>
 
-                                        {analysis && (
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
-                                                {[
-                                                    { label: 'Healthy', val: analysis.health_index ?? 0, color: 'text-emerald-600' },
-                                                    { label: 'Yellowing', val: analysis.chlorosis_index ?? 0, color: 'text-amber-500' },
-                                                    { label: 'Necrosis', val: analysis.necrosis_index ?? 0, color: 'text-rose-600' },
-                                                    { label: 'Affected', val: analysis.affected_area ?? 0, color: 'text-slate-800' },
-                                                ].map((stat, i) => (
-                                                    <div key={i} className="bg-slate-50 rounded-xl p-2.5 text-center">
-                                                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">{stat.label}</p>
-                                                        <p className={`text-sm font-black ${stat.color}`}>{stat.val}%</p>
-                                                    </div>
-                                                ))}
+                                        {result.reasoning && (
+                                            <div className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-xs font-semibold text-slate-700 leading-relaxed">
+                                                <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-1">Why This Match</span>
+                                                {result.reasoning}
                                             </div>
                                         )}
+
+                                        {result.confidence < 70 && (
+                                            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-amber-800">
+                                                <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-600" />
+                                                <p className="text-[11px] font-semibold leading-snug">
+                                                    <strong>Moderate/Low Confidence ({result.confidence}%):</strong> Please compare the <strong>Other Possible Matches</strong> below or tap <strong>Ask Experts</strong> before applying chemical sprays.
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {result.confidence < 80 && result.alternatives?.length > 0 && (
+                                            <div className="bg-indigo-50/60 border border-indigo-200 rounded-xl p-3 space-y-2">
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-indigo-700">Primary vs #2 Comparison</p>
+                                                <div className="space-y-1.5 text-[11px] font-bold">
+                                                    <div>
+                                                        <div className="flex justify-between text-emerald-800">
+                                                            <span>1. {result.disease}</span>
+                                                            <span>{result.confidence}%</span>
+                                                        </div>
+                                                        <div className="h-1.5 bg-white rounded-full overflow-hidden mt-0.5">
+                                                            <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, result.confidence)}%` }} />
+                                                        </div>
+                                                    </div>
+                                                    <div>
+                                                        <div className="flex justify-between text-slate-700">
+                                                            <span>2. {result.alternatives[0].disease}</span>
+                                                            <span>{Math.round(result.alternatives[0].probabilityPct)}%</span>
+                                                        </div>
+                                                        <div className="h-1.5 bg-white rounded-full overflow-hidden mt-0.5">
+                                                            <div className="h-full bg-slate-500 rounded-full" style={{ width: `${Math.min(100, result.alternatives[0].probabilityPct)}%` }} />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {analysis && (() => {
+                                            const rawH = Math.max(0, Number(analysis.health_index) || 0);
+                                            const rawC = Math.max(0, Number(analysis.chlorosis_index) || 0);
+                                            const rawN = Math.max(0, Number(analysis.necrosis_index) || 0);
+                                            const sum = rawH + rawC + rawN;
+                                            const normH = sum > 0 ? Math.round((rawH / sum) * 100) : 100;
+                                            const normC = sum > 0 ? Math.round((rawC / sum) * 100) : 0;
+                                            const normN = sum > 0 ? Math.max(0, 100 - normH - normC) : 0;
+                                            const totalAffected = Math.min(100, normC + normN);
+                                            return (
+                                                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                                        <span>Estimated Leaf Breakdown (Sums to 100%)</span>
+                                                        <span className="text-rose-600">Affected: {totalAffected}%</span>
+                                                    </div>
+                                                    <div className="w-full h-2 rounded-full overflow-hidden bg-slate-100 flex">
+                                                        <div className="bg-emerald-500 h-full" style={{ width: `${normH}%` }} />
+                                                        <div className="bg-amber-400 h-full" style={{ width: `${normC}%` }} />
+                                                        <div className="bg-rose-500 h-full" style={{ width: `${normN}%` }} />
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-2">
+                                                        {[
+                                                            { label: 'Healthy', val: normH, color: 'text-emerald-600' },
+                                                            { label: 'Yellowing', val: normC, color: 'text-amber-500' },
+                                                            { label: 'Necrosis / Spots', val: normN, color: 'text-rose-600' },
+                                                        ].map((stat, i) => (
+                                                            <div key={i} className="bg-slate-50 rounded-xl p-2 text-center">
+                                                                <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">{stat.label}</p>
+                                                                <p className={`text-sm font-black ${stat.color}`}>{stat.val}%</p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                    <p className="text-[9.5px] text-slate-400 font-semibold text-center">
+                                                        Total Affected = Yellowing + Necrosis ({normC}% + {normN}% = {totalAffected}%). Approximate leaf estimate; background excluded where possible.
+                                                    </p>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 )}
 
@@ -853,49 +1249,82 @@ const Detection = () => {
                                     </div>
                                 )}
 
-                                {/* TREATMENT PLANS (Exact original side-by-side layout) */}
-                                {result.disease !== 'Not a Crop' && !isHealthy && (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                {/* TREATMENT PLANS (3 Clean Tabs: Organic | Chemical | Prevention) */}
+                                {result.disease !== 'Not a Crop' && !isHealthy && (() => {
+                                    const organicItems = result.recommendations?.organic_solutions?.length > 0 ? result.recommendations.organic_solutions : ['Regular monitoring'];
+                                    const chemicalItems = result.recommendations?.pesticides || [];
+                                    const preventionItems = result.recommendations?.preventive_steps?.length > 0 ? result.recommendations.preventive_steps : ['Ensure proper plant spacing, morning watering, and remove infected leaves.'];
+                                    const tabs = [
+                                        { id: 'organic', label: 'Organic', count: organicItems.length, active: 'bg-emerald-600 text-white border-emerald-600' },
+                                        { id: 'chemical', label: 'Chemical', count: chemicalItems.length, active: 'bg-indigo-600 text-white border-indigo-600' },
+                                        { id: 'prevention', label: 'Prevention', count: preventionItems.length, active: 'bg-amber-500 text-white border-amber-500' },
+                                    ];
+                                    return (
                                         <div className="bg-white rounded-2xl border border-slate-200 shadow overflow-hidden">
-                                            <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-3 flex items-center gap-2">
-                                                <ShieldCheck size={16} className="text-emerald-700" />
-                                                <p className="text-[11px] font-black text-emerald-700 uppercase tracking-widest">Biological Control</p>
+                                            <div className="p-2 bg-slate-50 border-b border-slate-100 grid grid-cols-3 gap-1.5">
+                                                {tabs.map(tb => (
+                                                    <button
+                                                        key={tb.id}
+                                                        type="button"
+                                                        onClick={() => setTreatTab(tb.id)}
+                                                        className={`py-2 px-2 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 ${
+                                                            treatTab === tb.id ? tb.active : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                                        }`}
+                                                    >
+                                                        <span>{tb.label}</span>
+                                                        <span className={`px-1.5 py-0.5 rounded-full text-[9px] ${treatTab === tb.id ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                                            {tb.count}
+                                                        </span>
+                                                    </button>
+                                                ))}
                                             </div>
+
                                             <div className="p-4 space-y-2.5">
-                                                {(result.recommendations?.organic_solutions?.length > 0 ? result.recommendations.organic_solutions : ['Regular monitoring']).map((p, i) => (
+                                                {treatTab === 'organic' && organicItems.map((p, i) => (
                                                     <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-emerald-50/50 hover:bg-emerald-50 border border-transparent hover:border-emerald-100 transition-all">
                                                         <div className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-black text-[10px] shrink-0 mt-0.5">{i + 1}</div>
                                                         <p className="text-slate-700 font-semibold text-xs leading-relaxed">{t(p) || p}</p>
                                                     </div>
                                                 ))}
-                                            </div>
-                                        </div>
 
-                                        <div className="bg-white rounded-2xl border border-slate-200 shadow overflow-hidden">
-                                            <div className="bg-indigo-50 border-b border-indigo-100 px-4 py-3 flex items-center gap-2">
-                                                <FlaskConical size={16} className="text-indigo-700" />
-                                                <p className="text-[11px] font-black text-indigo-700 uppercase tracking-widest">Chemical Treatment</p>
-                                            </div>
-                                            <div className="p-4 space-y-2.5">
-                                                {(result.recommendations?.pesticides || []).length > 0 ? (
-                                                    result.recommendations.pesticides.map((p, i) => (
-                                                        <div key={i} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-indigo-50/50 hover:bg-indigo-50 border border-transparent hover:border-indigo-100 transition-all group">
-                                                            <div className="flex items-center gap-2.5">
-                                                                <Droplets size={14} className="text-indigo-500 shrink-0" />
-                                                                <p className="text-slate-700 font-semibold text-xs leading-relaxed">{t(p) || p}</p>
-                                                            </div>
-                                                            <Link to="/shops" className="shrink-0 bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wide group-hover:bg-indigo-600 group-hover:text-white transition-all flex items-center gap-1">
-                                                                Shop <ArrowRight size={10} />
-                                                            </Link>
+                                                {treatTab === 'chemical' && (
+                                                    <div className="space-y-2.5">
+                                                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-start gap-2 text-amber-800">
+                                                            <AlertTriangle size={13} className="shrink-0 mt-0.5 text-amber-600" />
+                                                            <p className="text-[10px] font-semibold leading-snug">
+                                                                <strong>Safety &amp; Label Notice:</strong> AI does not prescribe verified pesticide dosages. Always confirm approved active ingredients, dosage, and pre-harvest interval on the official product label or with your local <strong>KVK / Agriculture Officer</strong>.
+                                                            </p>
                                                         </div>
-                                                    ))
-                                                ) : (
-                                                    <p className="text-slate-400 text-xs font-semibold p-3 text-center">No chemical treatment required.</p>
+                                                        {chemicalItems.length > 0 ? chemicalItems.map((p, i) => (
+                                                            <div key={i} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-indigo-50/50 hover:bg-indigo-50 border border-transparent hover:border-indigo-100 transition-all group">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <Droplets size={14} className="text-indigo-500 shrink-0" />
+                                                                    <p className="text-slate-700 font-semibold text-xs leading-relaxed">{t(p) || p}</p>
+                                                                </div>
+                                                                <Link
+                                                                    to="/shops"
+                                                                    state={{ searchQuery: String(p).split('(')[0].trim().slice(0, 40) }}
+                                                                    className="shrink-0 bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wide group-hover:bg-indigo-600 group-hover:text-white transition-all flex items-center gap-1"
+                                                                >
+                                                                    Shop <ArrowRight size={10} />
+                                                                </Link>
+                                                            </div>
+                                                        )) : (
+                                                            <p className="text-slate-400 text-xs font-semibold p-3 text-center">No chemical treatment required.</p>
+                                                        )}
+                                                    </div>
                                                 )}
+
+                                                {treatTab === 'prevention' && preventionItems.map((p, i) => (
+                                                    <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-amber-50/50 hover:bg-amber-50 border border-transparent hover:border-amber-100 transition-all">
+                                                        <div className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-black text-[10px] shrink-0 mt-0.5">{i + 1}</div>
+                                                        <p className="text-slate-700 font-semibold text-xs leading-relaxed">{t(p) || p}</p>
+                                                    </div>
+                                                ))}
                                             </div>
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                })()}
 
                                 {/* HEALTHY MESSAGE */}
                                 {isHealthy && (
@@ -985,6 +1414,51 @@ const Detection = () => {
                                                 </div>
                                             </div>
                                         )}
+
+                                        <div className="bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-[11px] font-black text-slate-600">
+                                                {feedbackState ? 'Thanks! Your feedback helps improve accuracy.' : 'Did this diagnosis look accurate?'}
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={Boolean(feedbackState)}
+                                                    onClick={() => handleFeedback(true)}
+                                                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all ${
+                                                        feedbackState === 'yes' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 disabled:opacity-40'
+                                                    }`}
+                                                >
+                                                    <ThumbsUp size={12} /> Yes
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={Boolean(feedbackState)}
+                                                    onClick={() => handleFeedback(false)}
+                                                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all ${
+                                                        feedbackState === 'no' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 disabled:opacity-40'
+                                                    }`}
+                                                >
+                                                    <ThumbsDown size={12} /> No
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <button
+                                                type="button"
+                                                onClick={handleWhatsAppShare}
+                                                className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 hover:bg-green-600 hover:text-white transition-all"
+                                            >
+                                                <Share2 size={13} /> WhatsApp Report
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={handlePrintReport}
+                                                className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-900 hover:text-white transition-all"
+                                            >
+                                                <Printer size={13} /> Print / PDF
+                                            </button>
+                                        </div>
 
                                         <button onClick={resetAll} className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors">
                                             <RotateCcw size={11} /> Scan Another Leaf

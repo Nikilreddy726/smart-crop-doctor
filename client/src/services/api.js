@@ -11,11 +11,23 @@ const api = axios.create({
     },
 });
 
-export const detectDisease = async (imageFile, location = null, crop = '') => {
+export const detectDisease = async (imageFile, location = null, crop = '', options = {}) => {
     const formData = new FormData();
     formData.append('image', imageFile);
+    if (options.closeupFile) {
+        formData.append('closeup', options.closeupFile);
+    }
     if (crop && crop !== 'Auto-Detect') {
         formData.append('crop', crop);
+    }
+    if (options.plantPart) {
+        formData.append('plantPart', options.plantPart);
+    }
+    if (Array.isArray(options.symptoms) && options.symptoms.length > 0) {
+        formData.append('symptoms', JSON.stringify(options.symptoms));
+    }
+    if (options.weather) {
+        formData.append('weather', options.weather);
     }
     if (location) {
         formData.append('lat', location.lat);
@@ -36,6 +48,11 @@ export const detectDisease = async (imageFile, location = null, crop = '') => {
     };
 
     return performDetection();
+};
+
+export const submitDetectionFeedback = async (payload) => {
+    const response = await api.post('/detect/feedback', payload);
+    return response.data;
 };
 
 export const getHistory = async (userId = null) => {

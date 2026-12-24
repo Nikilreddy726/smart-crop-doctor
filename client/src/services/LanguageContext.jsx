@@ -3043,20 +3043,44 @@ export const LanguageProvider = ({ children }) => {
     const [lang, setLangState] = useState(getInitialLanguage);
     const googleTranslateActiveRef = React.useRef(lang !== 'en');
 
+    const restoreGoogleTranslateToEnglish = React.useCallback(() => {
+        try {
+            // 1. Try Google Translate's built-in "Show original / Restore" button inside its iframe
+            const iframes = document.querySelectorAll('iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-OEVmcd, iframe[id*="restore"]');
+            iframes.forEach((iframe) => {
+                try {
+                    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+                    const restoreBtn = doc?.querySelector('[id$=".restore"], button[id*="restore"]');
+                    if (restoreBtn) restoreBtn.click();
+                } catch {
+                    // Cross-origin frame — fall through to combo box
+                }
+            });
+
+            // 2. Also drive the .goog-te-combo select back to English without reloading
+            const selectEl = document.querySelector('.goog-te-combo');
+            if (selectEl) {
+                const hasEn = Array.from(selectEl.options || []).some((opt) => opt.value === 'en');
+                selectEl.value = hasEn ? 'en' : '';
+                selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            // 3. Clean up translated class names so page styling resets cleanly
+            document.documentElement.classList.remove('translated-ltr', 'translated-rtl');
+        } catch {
+            // ignore
+        }
+    }, []);
+
     const setLang = React.useCallback((nextLang) => {
         if (nextLang === 'en') {
             clearGoogTransCookies();
             localStorage.setItem('language', 'en');
             document.documentElement.lang = 'en';
-            const isTranslated =
-                googleTranslateActiveRef.current ||
-                document.documentElement.classList.contains('translated-ltr') ||
-                document.documentElement.classList.contains('translated-rtl');
+            googleTranslateActiveRef.current = false;
             setLangState('en');
-            if (isTranslated) {
-                googleTranslateActiveRef.current = false;
-                window.location.reload();
-            }
+            restoreGoogleTranslateToEnglish();
             return;
         }
 
@@ -3065,7 +3089,7 @@ export const LanguageProvider = ({ children }) => {
         localStorage.setItem('language', nextLang);
         document.documentElement.lang = nextLang;
         setLangState(nextLang);
-    }, []);
+    }, [restoreGoogleTranslateToEnglish]);
 
     // Keep cookies clean in English; only load & trigger Google Translate for non-English languages
     React.useEffect(() => {

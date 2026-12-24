@@ -1057,13 +1057,30 @@ app.delete('/api/community/:id', async (req, res) => {
 
 
 // Optional Tier-1 Vision AI (Gemini) when GEMINI_API_KEY is configured in server/.env
-async function analyzeWithGeminiVision(buffer, mimeType, cropHint = '') {
+async function analyzeWithGeminiVision(buffer, mimeType, cropHint = '', context = {}) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return null;
 
-    const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+    const { closeupBuffer = null, closeupMimeType = null, symptoms = [], plantPart = 'leaf', weatherSummary = '' } = context || {};
+    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-    const prompt = `You are a Plantix-grade expert agricultural plant pathologist. Analyze this image${cropHint ? ` (farmer-selected crop: ${cropHint})` : ''}.
+
+    const contextLines = [];
+    if (cropHint) contextLines.push(`- Farmer-selected crop: ${cropHint}`);
+    if (plantPart) contextLines.push(`- Plant part shown: ${plantPart}`);
+    if (Array.isArray(symptoms) && symptoms.length > 0) contextLines.push(`- Farmer-observed symptoms: ${symptoms.join(', ')}`);
+    if (weatherSummary) contextLines.push(`- Current local weather: ${weatherSummary}`);
+    if (closeupBuffer) contextLines.push(`- Two images provided: (1) main photo, (2) close-up of affected area. Cross-check both carefully.`);
+
+    const prompt = `You are an expert Indian agricultural plant pathologist. Follow these strict rules in order:
+1. FIRST identify the exact crop/plant species in the photo. If NOT a plant/crop, set "disease": "Not a Crop".
+2. SECOND diagnose the primary condition ONLY among diseases, pests, or abiotic stresses that genuinely affect THAT identified crop.
+3. THIRD list up to 2 "alternatives" — EVERY alternative MUST affect that EXACT SAME crop species (never suggest e.g. Apple Scab for a Pear leaf).
+4. BE HONEST with "confidence" (0.0–1.0) — this is a visual match estimate, NOT a lab test. Do NOT invent 0.95+ on ambiguous or blurry photos.
+5. DO NOT fabricate exact ml/g pesticide dosages or spray schedules. In "pesticides", name only generally recognized active ingredient categories and advise checking the approved local product label / KVK officer. Prioritize cultural & IPM management (inspecting alternate hosts, pruning infected tissue, sanitation, monitoring) in "organic_solutions" and "preventive_steps".
+6. Ensure leaf pixel percentages are mathematically consistent: "health_index" + "chlorosis_index" + "necrosis_index" = 100 (excluding background/sky/soil), and "affected_area" = "chlorosis_index" + "necrosis_index" (= 100 - "health_index").
+
+${contextLines.length ? `Field Context:\n${contextLines.join('\n')}\n` : ''}
 Return ONLY a valid JSON object matching this exact schema (no markdown fences):
 {
   "disease": "Exact common disease name, or 'Healthy', or 'Not a Crop'",
@@ -1073,15 +1090,17 @@ Return ONLY a valid JSON object matching this exact schema (no markdown fences):
   "severity": "None | Low | Medium | High | Critical",
   "urgency": "Short action urgency text",
   "confidence": 0.0,
+  "reasoning": "1-2 short sentences explaining the visual clue + context that distinguishes this from the next closest match on the same crop.",
   "symptoms": ["visible symptom 1", "visible symptom 2", "visible symptom 3"],
   "spread_risk": "Weather/spread condition summary",
   "alternatives": [
-    { "disease": "Second likely match", "scientific_name": "", "pathogen": "", "severity": "Medium", "probability": 0.1 }
+    { "disease": "Second likely match ON THE SAME CROP", "scientific_name": "", "pathogen": "", "severity": "Medium", "probability": 0.1 }
   ],
+  "questions": ["Optional short yes/no question if confidence < 0.75"],
   "recommendations": {
-    "organic_solutions": ["step with ratio/dosage"],
-    "pesticides": ["active ingredient with dosage per liter"],
-    "preventive_steps": ["cultural prevention step"]
+    "organic_solutions": ["Cultural / IPM management step (pruning, sanitation, monitoring, alternate host checks)"],
+    "pesticides": ["General active ingredient category — verify approved label & local KVK guidance before spraying"],
+    "preventive_steps": ["Cultural prevention step"]
   },
   "analysis": {
     "health_index": 0,
@@ -1093,28 +1112,56 @@ Return ONLY a valid JSON object matching this exact schema (no markdown fences):
     "leaf_coverage": 0
   }
 }
-Confidence and probability must be realistic numbers between 0 and 1. All analysis indices are percentages 0-100.`;
+Confidence and probability must be realistic numbers between 0 and 1.`;
+
+    const parts = [
+        { text: prompt },
+        { inline_data: { mime_type: mimeType || 'image/jpeg', data: buffer.toString('base64') } }
+    ];
+    if (closeupBuffer) {
+        parts.push({ inline_data: { mime_type: closeupMimeType || 'image/jpeg', data: closeupBuffer.toString('base64') } });
+    }
 
     const response = await axios.post(url, {
-        contents: [{
-            parts: [
-                { text: prompt },
-                { inline_data: { mime_type: mimeType || 'image/jpeg', data: buffer.toString('base64') } }
-            ]
-        }],
+        contents: [{ parts }],
         generationConfig: { temperature: 0.15, responseMimeType: 'application/json' }
-    }, { timeout: 25000 });
+    }, { timeout: 30000 });
 
     const text = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) return null;
     const cleaned = text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
     const parsed = JSON.parse(cleaned);
     if (!parsed.disease) return null;
-    return { engine: 'gemini-vision', ...parsed };
+
+    // Normalize leaf tissue breakdown so Healthy + Yellowing + Necrosis strictly equals 100%
+    if (parsed.analysis && typeof parsed.analysis === 'object') {
+        const h = Math.max(0, Number(parsed.analysis.health_index) || 0);
+        const c = Math.max(0, Number(parsed.analysis.chlorosis_index) || 0);
+        const n = Math.max(0, Number(parsed.analysis.necrosis_index) || 0);
+        const total = h + c + n;
+        if (total > 0) {
+            const normH = Math.round((h / total) * 100);
+            const normC = Math.round((c / total) * 100);
+            const normN = Math.max(0, 100 - normH - normC);
+            parsed.analysis.health_index = normH;
+            parsed.analysis.chlorosis_index = normC;
+            parsed.analysis.necrosis_index = normN;
+            parsed.analysis.affected_area = Math.min(100, normC + normN);
+        }
+    }
+
+    return {
+        engine: 'gemini-vision',
+        engine_label: 'Gemini Vision AI',
+        used_closeup: Boolean(closeupBuffer),
+        used_context: contextLines.length > 0,
+        ...parsed
+    };
 }
 
 // AI Detection Pipeline: Tier-1 Gemini Vision (optional) -> Tier-2 Python CV v3 -> Tier-3 Node CV v3 fallback
 const { analyzeCropImage } = require('./cv_engine');
+const localDetectionFeedback = [];
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 },
@@ -1126,17 +1173,51 @@ const upload = multer({
         }
     }
 });
-app.post('/api/detect', upload.single('image'), async (req, res) => {
+app.post('/api/detect', upload.fields([{ name: 'image', maxCount: 1 }, { name: 'closeup', maxCount: 1 }]), async (req, res) => {
     try {
-        if (!req.file) return res.status(400).json({ error: "No image uploaded" });
+        const primaryFile = req.files?.image?.[0];
+        const closeupFile = req.files?.closeup?.[0] || null;
+        if (!primaryFile) return res.status(400).json({ error: "No image uploaded" });
+
         const cropHint = (req.body?.crop || '').toString().trim();
+        const plantPart = (req.body?.plantPart || 'leaf').toString().trim();
+        const rawSymptoms = (req.body?.symptoms || '').toString().trim();
+        let symptoms = [];
+        if (rawSymptoms) {
+            try {
+                const parsed = JSON.parse(rawSymptoms);
+                if (Array.isArray(parsed)) symptoms = parsed.map(String).slice(0, 8);
+            } catch {
+                symptoms = rawSymptoms.split(',').map(s => s.trim()).filter(Boolean).slice(0, 8);
+            }
+        }
+        let weatherSummary = (req.body?.weather || '').toString().trim();
+        const lat = parseFloat(req.body?.lat);
+        const lon = parseFloat(req.body?.lon);
+        if (!weatherSummary && Number.isFinite(lat) && Number.isFinite(lon)) {
+            try {
+                const wRes = await axios.get(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,rain`, { timeout: 3500 });
+                const cur = wRes.data?.current;
+                if (cur) {
+                    weatherSummary = `Temp ${cur.temperature_2m}°C, Humidity ${cur.relative_humidity_2m}%, Rain ${cur.rain}mm`;
+                }
+            } catch {
+                // ignore weather lookup failure
+            }
+        }
 
         let result = null;
 
         // Tier 1: Gemini Vision AI (if configured)
         if (process.env.GEMINI_API_KEY) {
             try {
-                result = await analyzeWithGeminiVision(req.file.buffer, req.file.mimetype, cropHint);
+                result = await analyzeWithGeminiVision(primaryFile.buffer, primaryFile.mimetype, cropHint, {
+                    closeupBuffer: closeupFile?.buffer || null,
+                    closeupMimeType: closeupFile?.mimetype || null,
+                    symptoms,
+                    plantPart,
+                    weatherSummary
+                });
             } catch (geminiErr) {
                 console.warn("Gemini Vision failed, falling back to local CV:", geminiErr.message);
             }
@@ -1148,9 +1229,9 @@ app.post('/api/detect', upload.single('image'), async (req, res) => {
         if (!result || !result.overlay_grid) {
             try {
                 const form = new FormData();
-                form.append('file', req.file.buffer, {
-                    filename: req.file.originalname || 'leaf.jpg',
-                    contentType: req.file.mimetype || 'image/jpeg'
+                form.append('file', primaryFile.buffer, {
+                    filename: primaryFile.originalname || 'leaf.jpg',
+                    contentType: primaryFile.mimetype || 'image/jpeg'
                 });
                 if (cropHint) form.append('crop', cropHint);
 
@@ -1160,7 +1241,7 @@ app.post('/api/detect', upload.single('image'), async (req, res) => {
                 });
                 if (aiRes.data && aiRes.data.disease) {
                     if (!result) {
-                        result = aiRes.data;
+                        result = { engine_label: 'Python CV Engine v3', ...aiRes.data };
                     } else {
                         pyOverlay = aiRes.data.overlay_grid || null;
                         pyQuality = aiRes.data.quality || null;
@@ -1173,11 +1254,16 @@ app.post('/api/detect', upload.single('image'), async (req, res) => {
 
         // Tier 3: Upgraded Node CV Engine fallback
         if (!result) {
-            result = await analyzeCropImage(req.file.buffer, cropHint);
+            const nodeRes = await analyzeCropImage(primaryFile.buffer, cropHint);
+            result = { engine_label: 'Local CV Engine', ...nodeRes };
         } else {
             if (!result.overlay_grid && pyOverlay) result.overlay_grid = pyOverlay;
             if (!result.quality && pyQuality) result.quality = pyQuality;
         }
+
+        if (symptoms.length > 0) result.submitted_symptoms = symptoms;
+        if (plantPart) result.submitted_part = plantPart;
+        if (weatherSummary) result.weather_context = weatherSummary;
 
         if (result.disease && result.disease !== 'Unknown' && result.disease !== 'Not a Crop') {
             if (db) {
@@ -1193,6 +1279,34 @@ app.post('/api/detect', upload.single('image'), async (req, res) => {
     } catch (e) {
         console.error("Detection error:", e.message);
         return res.status(500).json({ error: `AI Engine Error: ${e.message}` });
+    }
+});
+
+// Accuracy feedback endpoint — lets farmers mark diagnoses Right/Wrong to improve quality
+app.post('/api/detect/feedback', async (req, res) => {
+    try {
+        const { predictionId, disease, crop, engine, wasCorrect, userCorrection, userId } = req.body || {};
+        if (typeof wasCorrect !== 'boolean') {
+            return res.status(400).json({ error: 'wasCorrect boolean is required.' });
+        }
+        const entry = {
+            predictionId: predictionId || null,
+            disease: String(disease || '').slice(0, 120),
+            crop: String(crop || '').slice(0, 80),
+            engine: String(engine || 'unknown').slice(0, 40),
+            wasCorrect,
+            userCorrection: userCorrection ? String(userCorrection).slice(0, 180) : '',
+            userId: userId || null,
+            timestamp: db ? admin.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
+        };
+        if (db) {
+            const ref = await db.collection('detection_feedback').add(entry);
+            return res.json({ success: true, id: ref.id });
+        }
+        localDetectionFeedback.unshift({ id: 'fb_' + Date.now(), ...entry });
+        return res.json({ success: true, id: localDetectionFeedback[0].id });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
     }
 });
 

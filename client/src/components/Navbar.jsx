@@ -198,7 +198,7 @@ const Navbar = () => {
                                     <span className={`text-[9px] font-black uppercase whitespace-nowrap ${isAdmin ? 'text-indigo-600' : 'text-slate-400'}`}>
                                         {isAdmin ? 'Admin' : t('farmer')}
                                     </span>
-                                    <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer')}</span>
+                                    <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{isAdmin ? (user.displayName || 'Nikil Reddy') : (user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer'))}</span>
                                 </div>
                                 <button
                                     onClick={handleLogout}

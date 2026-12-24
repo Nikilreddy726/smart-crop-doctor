@@ -1,0 +1,385 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "note": "Curated agricultural reference knowledge base. Dosages and spray schedules are intentionally withheld unless verified against official regional product labels and KVK/CIB&RC guidelines.",
+    "sources": [
+      { "name": "ICAR (Indian Council of Agricultural Research)", "url": "https://icar.org.in/" },
+      { "name": "TNAU Agritech Portal", "url": "https://agritech.tnau.ac.in/" },
+      { "name": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" },
+      { "name": "EPPO Global Database", "url": "https://gd.eppo.int/" },
+      { "name": "Royal Horticultural Society (RHS)", "url": "https://www.rhs.org.uk/disease" },
+      { "name": "FAO Plant Production and Protection", "url": "https://www.fao.org/plant-production-protection/en/" }
+    ]
+  },
+  "entries": [
+    {
+      "id": "early_blight",
+      "aliases": ["early blight", "alternaria blight", "target spot", "alternaria solani"],
+      "name": "Early Blight",
+      "scientific_name": "Alternaria solani",
+      "pathogen": "Fungal",
+      "host_crops": ["Tomato", "Potato", "Brinjal", "Eggplant", "Chilli"],
+      "symptoms": [
+        "Dark brown lesions with concentric target-like rings, typically starting on older lower leaves",
+        "Yellow chlorotic halo often surrounds older spots",
+        "Leaves may yellow, dry, and drop progressively from bottom upward"
+      ],
+      "causes": "Caused by the fungus Alternaria solani; favored by warm temperatures, alternating wet/dry periods, and spore splash from soil or infected debris.",
+      "cultural": [
+        "Remove and destroy heavily infected lower leaves away from the field",
+        "Mulch soil surface and stake plants to reduce rain/soil splash onto foliage",
+        "Practice 2–3 year crop rotation with non-solanaceous crops",
+        "Switch from overhead watering to drip or furrow irrigation"
+      ],
+      "biological": [
+        "Prioritize biological protectants registered locally (e.g., Trichoderma or Bacillus-based products per label)",
+        "Maintain strong plant nutrition and balanced potassium to reduce susceptibility"
+      ],
+      "chemical": [
+        "Protectant or systemic fungicides may be considered ONLY after confirming the diagnosis on the crop. Check approved regional labels (e.g., CIB&RC in India) or consult your local KVK / Agriculture Officer for permitted active ingredients, dosage, and pre-harvest interval."
+      ],
+      "prevention": [
+        "Use certified disease-free seeds or healthy transplants",
+        "Space plants properly for air circulation",
+        "Clear and compost/dispose of crop residue promptly after harvest"
+      ],
+      "references": [
+        { "title": "CABI PlantwisePlus — Alternaria solani (Early Blight)", "url": "https://plantwiseplusknowledgebank.org/" },
+        { "title": "EPPO Global Database — Alternaria solani", "url": "https://gd.eppo.int/taxon/ALTESO" },
+        { "title": "TNAU Agritech Portal — Crop Protection", "url": "https://agritech.tnau.ac.in/crop_protection/crop_prot_crop%20diseases.html" }
+      ]
+    },
+    {
+      "id": "late_blight",
+      "aliases": ["late blight", "phytophthora infestans", "tomato late blight", "potato late blight"],
+      "name": "Late Blight",
+      "scientific_name": "Phytophthora infestans",
+      "pathogen": "Oomycete",
+      "host_crops": ["Potato", "Tomato"],
+      "symptoms": [
+        "Irregular dark brown to purplish-black water-soaked lesions expanding rapidly along leaf margins",
+        "Pale green border around active lesions",
+        "White fuzzy sporulation may appear on the leaf underside in high humidity"
+      ],
+      "causes": "Caused by the oomycete Phytophthora infestans; spreads rapidly in cool, wet, cloudy, or foggy weather.",
+      "cultural": [
+        "Immediately remove and bag heavily infected plants or foliage to reduce spore load",
+        "Improve field drainage and avoid evening overhead irrigation",
+        "Destroy volunteer potato/tomato plants and cull piles after harvest"
+      ],
+      "biological": [
+        "No single biological agent reliably stops active late blight epidemics; focus on rapid sanitation and early prevention"
+      ],
+      "chemical": [
+        "Late blight spreads very quickly. Verify the diagnosis urgently with your local KVK / extension officer before applying any region-approved oomycete-active fungicide. Always follow the official label for dosage, rotation (to prevent resistance), and waiting period."
+      ],
+      "prevention": [
+        "Plant certified disease-free seed tubers and resistant varieties where available",
+        "Monitor weather forecasts for cool, humid blight-conducive periods",
+        "Avoid planting potato and tomato adjacent to each other"
+      ],
+      "references": [
+        { "title": "EPPO Global Database — Phytophthora infestans", "url": "https://gd.eppo.int/taxon/PHYTIN" },
+        { "title": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" },
+        { "title": "ICAR — Potato & Tomato Research", "url": "https://icar.org.in/" }
+      ]
+    },
+    {
+      "id": "powdery_mildew",
+      "aliases": ["powdery mildew", "oidium", "erysiphe", "podosphaera"],
+      "name": "Powdery Mildew",
+      "scientific_name": "Erysiphales (host-specific species)",
+      "pathogen": "Fungal",
+      "host_crops": ["Tomato", "Grapes", "Mango", "Chilli", "Cotton", "Wheat", "Beans", "Pea", "Cucurbits", "Okra"],
+      "symptoms": [
+        "White to grayish dusty powdery patches on upper (sometimes lower) leaf surfaces",
+        "Distortion, curling, yellowing, or premature drying of heavily coated leaves",
+        "Can affect stems, buds, and fruit surfaces depending on crop"
+      ],
+      "causes": "Caused by host-specific fungi in the order Erysiphales; favored by moderate temperatures, high relative humidity at night, shading, and poor airflow.",
+      "cultural": [
+        "Prune overcrowded canopy to increase sunlight and air movement",
+        "Remove and dispose of heavily infected shoots and leaves",
+        "Avoid excessive nitrogen fertilizer that encourages soft susceptible growth"
+      ],
+      "biological": [
+        "Locally registered sulfur or biocontrol protectants may be used preventively per official product label instructions and temperature limits"
+      ],
+      "chemical": [
+        "Confirm the exact host-pathogen match and local approval status before selecting any fungicide. Follow the registered product label and avoid repeating the same mode of action consecutively."
+      ],
+      "prevention": [
+        "Choose tolerant/resistant varieties suited to your region",
+        "Maintain recommended plant spacing",
+        "Scout shaded inner canopy weekly during warm, humid transitions"
+      ],
+      "references": [
+        { "title": "RHS — Powdery Mildews Guidance", "url": "https://www.rhs.org.uk/disease/powdery-mildews" },
+        { "title": "TNAU Agritech Portal — Crop Diseases", "url": "https://agritech.tnau.ac.in/crop_protection/crop_prot_crop%20diseases.html" },
+        { "title": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" }
+      ]
+    },
+    {
+      "id": "pear_rust",
+      "aliases": ["pear rust", "gymnosporangium sabinae", "gymnosporangium fuscum"],
+      "name": "Pear Rust",
+      "scientific_name": "Gymnosporangium sabinae",
+      "pathogen": "Fungal",
+      "host_crops": ["Pear"],
+      "symptoms": [
+        "Bright orange-yellow circular spots on the upper surface of pear leaves",
+        "Small dark dots (spermogonia) inside the center of upper leaf spots",
+        "Raised brown wart-like projections (aecia) developing underneath leaves later in the season"
+      ],
+      "causes": "Caused by Gymnosporangium sabinae, a heteroecious rust fungus that requires BOTH pear trees and nearby ornamental juniper (Juniperus sabina / related species) to complete its life cycle.",
+      "cultural": [
+        "Inspect nearby juniper shrubs/trees (alternate host) for swollen orange gelatinous galls in spring",
+        "Prune out infected juniper branches or manage alternate hosts where practical",
+        "Pick off and dispose of isolated infected pear leaves to slow local cosmetic buildup"
+      ],
+      "biological": [
+        "Pear rust rarely kills mature trees; non-chemical management focuses on disrupting the juniper alternate-host cycle and monitoring severity"
+      ],
+      "chemical": [
+        "Routine fungicide spraying is often unnecessary for mild pear rust. For severe orchard cases, consult your regional horticulture extension service or RHS/local approved guidance regarding permitted products and timing."
+      ],
+      "prevention": [
+        "Avoid planting susceptible juniper species close to pear orchards",
+        "Monitor both pear and nearby juniper hosts each spring"
+      ],
+      "references": [
+        { "title": "RHS — Pear Rust (Gymnosporangium sabinae)", "url": "https://www.rhs.org.uk/disease/pear-rust" },
+        { "title": "EPPO Global Database — Gymnosporangium sabinae", "url": "https://gd.eppo.int/taxon/GYMNFU" }
+      ]
+    },
+    {
+      "id": "apple_scab",
+      "aliases": ["apple scab", "venturia inaequalis"],
+      "name": "Apple Scab",
+      "scientific_name": "Venturia inaequalis",
+      "pathogen": "Fungal",
+      "host_crops": ["Apple"],
+      "symptoms": [
+        "Olive-green to dark velvety scab-like lesions on upper and lower leaf surfaces",
+        "Distorted or crinkled leaves that may yellow and drop prematurely",
+        "Dark corky scabs on developing apple fruit in severe infections"
+      ],
+      "causes": "Caused by Venturia inaequalis; spreads from overwintering fallen leaves during cool, wet spring weather.",
+      "cultural": [
+        "Rake, shred, or remove fallen apple leaves in autumn to cut overwintering inoculum",
+        "Prune canopy to promote fast drying after rain"
+      ],
+      "biological": [
+        "Sanitation and resistant cultivars are the cornerstone of low-input scab management"
+      ],
+      "chemical": [
+        "Follow regional orchard extension advisories and approved fungicide labels based on local infection-period alerts (weather + growth stage)."
+      ],
+      "prevention": [
+        "Select scab-resistant apple cultivars for new plantings",
+        "Maintain open canopy airflow and orchard floor hygiene"
+      ],
+      "references": [
+        { "title": "RHS — Apple Scab", "url": "https://www.rhs.org.uk/disease/apple-scab" },
+        { "title": "EPPO Global Database — Venturia inaequalis", "url": "https://gd.eppo.int/taxon/VENTIN" }
+      ]
+    },
+    {
+      "id": "rice_blast",
+      "aliases": ["rice blast", "magnaporthe oryzae", "pyricularia oryzae", "leaf blast", "neck blast"],
+      "name": "Rice Blast",
+      "scientific_name": "Magnaporthe oryzae (syn. Pyricularia oryzae)",
+      "pathogen": "Fungal",
+      "host_crops": ["Rice", "Paddy"],
+      "symptoms": [
+        "Spindle-shaped (diamond) lesions with whitish-gray centers and dark brown borders",
+        "Lesions may merge and cause drying/burning appearance in severe cases",
+        "Can also infect collar, nodes, and panicle neck"
+      ],
+      "causes": "Caused by Magnaporthe oryzae; favored by high humidity, prolonged leaf wetness, cool nights, and excessive nitrogen fertilizer.",
+      "cultural": [
+        "Avoid excessive or single heavy doses of nitrogen fertilizer; apply split doses based on soil need",
+        "Maintain proper water level and avoid prolonged drought stress in upland/rainfed rice",
+        "Remove weed hosts along field bunds"
+      ],
+      "biological": [
+        "Consider locally recommended seed treatment or biocontrol agents per state agricultural university guidelines"
+      ],
+      "chemical": [
+        "Verify whether lesions are leaf blast, brown spot, or bacterial blight before spraying. Follow ICAR / state agriculture university recommendations and approved product labels."
+      ],
+      "prevention": [
+        "Grow locally adapted blast-resistant rice varieties",
+        "Use clean certified seed and balanced NPK + silicon where deficient"
+      ],
+      "references": [
+        { "title": "EPPO Global Database — Magnaporthe oryzae", "url": "https://gd.eppo.int/taxon/PYRIOR" },
+        { "title": "ICAR — Rice Research", "url": "https://icar.org.in/" },
+        { "title": "TNAU Agritech Portal — Crop Diseases", "url": "https://agritech.tnau.ac.in/crop_protection/crop_prot_crop%20diseases.html" }
+      ]
+    },
+    {
+      "id": "bacterial_leaf_spot",
+      "aliases": ["bacterial spot", "bacterial leaf spot", "xanthomonas", "bacterial blight"],
+      "name": "Bacterial Leaf Spot / Blight",
+      "scientific_name": "Xanthomonas spp.",
+      "pathogen": "Bacterial",
+      "host_crops": ["Tomato", "Chilli", "Pepper", "Rice", "Cotton", "Citrus"],
+      "symptoms": [
+        "Small water-soaked dark spots often bounded by leaf veins or surrounded by yellow halos",
+        "Spots may turn dark brown/black and appear greasy or papery when dry",
+        "Heavy infection causes premature defoliation and fruit spots"
+      ],
+      "causes": "Caused by host-specific Xanthomonas bacteria; spreads easily via rain splash, contaminated tools, infected seed, and handling wet plants.",
+      "cultural": [
+        "Avoid working in the field when foliage is wet",
+        "Sanitize pruning tools between plants and remove severely infected debris",
+        "Switch to drip irrigation to eliminate leaf splash"
+      ],
+      "biological": [
+        "Focus on clean seed, sanitation, and resistant varieties; bacterial diseases do not respond to standard fungal sprays"
+      ],
+      "chemical": [
+        "Note: Standard fungicides do not control bacteria. Consult your local KVK / Agriculture Officer to verify bacterial identity and regionally approved bactericide/copper options before applying anything."
+      ],
+      "prevention": [
+        "Use certified pathogen-free seed/transplants",
+        "Rotate with non-host crops for at least 2 years"
+      ],
+      "references": [
+        { "title": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" },
+        { "title": "FAO — Plant Production & Protection", "url": "https://www.fao.org/plant-production-protection/en/" }
+      ]
+    },
+    {
+      "id": "leaf_curl_virus",
+      "aliases": ["leaf curl", "yellow leaf curl", "tylcv", "chilli leaf curl", "mosaic virus", "viral"],
+      "name": "Viral Leaf Curl / Mosaic",
+      "scientific_name": "Begomovirus / host-specific plant virus",
+      "pathogen": "Viral",
+      "host_crops": ["Tomato", "Chilli", "Cotton", "Papaya", "Okra", "Beans", "Potato"],
+      "symptoms": [
+        "Upward or downward curling, puckering, crinkling, or narrowing of leaves",
+        "Yellowing along margins/veins or mottled light/dark green mosaic patterns",
+        "Stunted plant growth and reduced flowering/fruit set when infected early"
+      ],
+      "causes": "Transmitted primarily by insect vectors such as whiteflies, aphids, or thrips (not spread by simple leaf touch for most begomoviruses).",
+      "cultural": [
+        "Inspect undersides of leaves for whiteflies, aphids, or thrips",
+        "Rogue (remove and bag) severely infected young plants early to protect healthy neighbors",
+        "Use yellow/blue sticky traps to monitor vector pressure"
+      ],
+      "biological": [
+        "No chemical spray cures an already virus-infected plant. Management targets insect vectors and field hygiene"
+      ],
+      "chemical": [
+        "Do NOT spray fungicides for viral symptoms. If vector numbers are high, confirm the exact vector species with your local KVK before using any approved, pollinator-safe insect management product."
+      ],
+      "prevention": [
+        "Grow virus-tolerant/resistant hybrids",
+        "Use insect-proof net houses for nurseries",
+        "Control alternate weed hosts around field borders"
+      ],
+      "references": [
+        { "title": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" },
+        { "title": "TNAU Agritech Portal — Crop Protection", "url": "https://agritech.tnau.ac.in/crop_protection/crop_prot_crop%20diseases.html" },
+        { "title": "FAO — Integrated Pest Management", "url": "https://www.fao.org/plant-production-protection/en/" }
+      ]
+    },
+    {
+      "id": "nutrient_deficiency",
+      "aliases": ["nutrient deficiency", "chlorosis", "nitrogen deficiency", "iron deficiency", "potassium deficiency", "magnesium deficiency"],
+      "name": "Nutrient Deficiency (Abiotic Stress)",
+      "scientific_name": "Non-pathogenic (Abiotic)",
+      "pathogen": "Nutrient Deficiency",
+      "host_crops": ["All Crops"],
+      "symptoms": [
+        "Symmetrical yellowing (chlorosis) across whole leaves, older leaves, or between veins",
+        "Leaf margin scorching or purplish tint depending on missing nutrient",
+        "Usually no fuzzy fungal spores or expanding water-soaked lesions"
+      ],
+      "causes": "Non-infectious stress caused by low soil nutrients, soil pH imbalance, waterlogging, compacted roots, or root damage.",
+      "cultural": [
+        "Collect a soil sample for testing before applying extra fertilizers",
+        "Check soil moisture and drainage (waterlogging often mimics nitrogen/iron deficiency)",
+        "Inspect roots for rot or nematode galls"
+      ],
+      "biological": [
+        "Incorporate well-decomposed organic matter/compost to improve nutrient holding and soil biology"
+      ],
+      "chemical": [
+        "Do NOT spray pesticides for nutrient deficiency. Correct nutrient imbalance based on a soil or leaf-tissue test report and local agronomy guidance."
+      ],
+      "prevention": [
+        "Test soil every season or year and follow balanced NPK + micronutrient plans",
+        "Maintain optimal soil pH for the specific crop"
+      ],
+      "references": [
+        { "title": "FAO — Soils & Plant Nutrition", "url": "https://www.fao.org/plant-production-protection/en/" },
+        { "title": "ICAR — Soil & Agronomy Resources", "url": "https://icar.org.in/" }
+      ]
+    },
+    {
+      "id": "insect_damage",
+      "aliases": ["insect damage", "pest damage", "aphid", "whitefly", "thrips", "mite", "caterpillar", "borer", "leaf miner"],
+      "name": "Insect / Pest Damage",
+      "scientific_name": "Arthropod pest (requires close-up ID)",
+      "pathogen": "Pest",
+      "host_crops": ["All Crops"],
+      "symptoms": [
+        "Chewed holes, skeletonized tissue, silvery stippling, or winding leaf-miner tunnels",
+        "Sticky honeydew, sooty mold, webbing, or visible insects/eggs on leaf undersides",
+        "Distorted young shoots from sap-sucking pests"
+      ],
+      "causes": "Feeding damage caused by chewing or sap-sucking insects/mites; exact species confirmation requires inspecting the leaf underside or capturing a sharp macro photo.",
+      "cultural": [
+        "Upload a sharp close-up of the leaf underside showing any insects, webbing, or eggs",
+        "Use pheromone/sticky traps for monitoring pest levels before deciding on treatment",
+        "Conserve natural predators (ladybirds, lacewings, parasitoid wasps)"
+      ],
+      "biological": [
+        "Prioritize Integrated Pest Management (IPM): physical removal, traps, and locally registered biopesticides per label"
+      ],
+      "chemical": [
+        "Confirm the exact pest species and economic threshold level (ETL) with your local KVK / Agriculture Officer before choosing any approved, pollinator-safe control product."
+      ],
+      "prevention": [
+        "Regular weekly scouting including leaf undersides",
+        "Maintain clean field borders and avoid unnecessary broad-spectrum spraying"
+      ],
+      "references": [
+        { "title": "FAO — Integrated Pest Management", "url": "https://www.fao.org/plant-production-protection/en/" },
+        { "title": "CABI PlantwisePlus Knowledge Bank", "url": "https://plantwiseplusknowledgebank.org/" }
+      ]
+    },
+    {
+      "id": "healthy",
+      "aliases": ["healthy", "no disease", "normal"],
+      "name": "Healthy Plant",
+      "scientific_name": "No Pathogen Detected",
+      "pathogen": "None",
+      "host_crops": ["All Crops"],
+      "symptoms": [
+        "Uniform healthy color appropriate for the crop and growth stage",
+        "No visible necrotic spots, powdery coating, rust pustules, or pest feeding damage"
+      ],
+      "causes": "No obvious disease symptoms detected in the submitted photo. Hidden early infections, soil/root issues, or underside pests cannot be ruled out from one image alone.",
+      "cultural": [
+        "Continue routine weekly scouting including leaf undersides",
+        "Irrigate at the root zone in the morning so foliage stays dry"
+      ],
+      "biological": [
+        "Support beneficial soil microbes with compost/organic matter"
+      ],
+      "chemical": [],
+      "prevention": [
+        "Follow soil-test-based balanced nutrition",
+        "Maintain crop rotation and good field sanitation"
+      ],
+      "references": [
+        { "title": "ICAR — Crop Health Resources", "url": "https://icar.org.in/" },
+        { "title": "FAO — Plant Production & Protection", "url": "https://www.fao.org/plant-production-protection/en/" }
+      ]
+    }
+  ]
+}

@@ -1161,6 +1161,7 @@ Confidence and probability must be realistic numbers between 0 and 1.`;
 
 // AI Detection Pipeline: Tier-1 Gemini Vision (optional) -> Tier-2 Python CV v3 -> Tier-3 Node CV v3 fallback
 const { analyzeCropImage } = require('./cv_engine');
+const { lookupDiseaseKB, filterSameCropAlternatives } = require('./rag');
 const localDetectionFeedback = [];
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -1264,6 +1265,114 @@ app.post('/api/detect', upload.fields([{ name: 'image', maxCount: 1 }, { name: '
         if (symptoms.length > 0) result.submitted_symptoms = symptoms;
         if (plantPart) result.submitted_part = plantPart;
         if (weatherSummary) result.weather_context = weatherSummary;
+
+        // ─── Evidence-Based Validation & Scientific RAG Enrichment ───
+        const normDisease = String(result.disease || '').trim().toLowerCase();
+        const isNotCrop = normDisease === 'not a crop';
+        const isHealthyResult = normDisease === 'healthy' || normDisease === 'healthy plant';
+        const isUnknownDisease = !result.disease || normDisease === 'unknown' || normDisease === 'unknown disease';
+        const normCrop = String(result.crop || '').trim().toLowerCase();
+        const isUnknownCrop = !result.crop || normCrop === 'unknown' || normCrop === 'unknown crop' || normCrop === 'unknown object' || normCrop === 'detected plant';
+
+        // Strict same-crop filtering on alternatives (eliminates e.g. Apple Scab on Pear)
+        if (Array.isArray(result.alternatives)) {
+            result.alternatives = filterSameCropAlternatives(result.alternatives, result.crop);
+        }
+
+        // Honest crop status
+        result.crop = isUnknownCrop ? (cropHint && cropHint !== 'Auto-Detect' ? cropHint : 'Unknown Crop') : result.crop;
+        result.crop_status = cropHint && cropHint !== 'Auto-Detect'
+            ? 'Confirmed by User'
+            : (isUnknownCrop ? 'Unknown Crop' : 'Visual Estimate (Unconfirmed)');
+
+        // Honest diagnosis status (never represent LLM/CV heuristics as lab-verified probability)
+        const rawConf = typeof result.confidence === 'number'
+            ? (result.confidence > 1 ? result.confidence / 100 : result.confidence)
+            : 0;
+        const isBlurry = Boolean(result.quality && typeof result.quality.score === 'number' && result.quality.score < 55);
+        if (isNotCrop) {
+            result.diagnosis_status = 'Not a Crop';
+        } else if (isUnknownDisease || isUnknownCrop || isBlurry || rawConf < 0.50) {
+            result.diagnosis_status = 'Unable to Identify Reliably';
+        } else if (rawConf >= 0.78 && result.engine === 'gemini-vision') {
+            result.diagnosis_status = 'Strong Match';
+        } else {
+            result.diagnosis_status = 'Possible Match';
+        }
+
+        // Explicitly flag calibration & segmentation model status (no fake precision)
+        result.confidence_calibrated = false;
+        result.segmentation_model_loaded = false;
+        result.affected_area_status = 'Measurement unavailable';
+        result.severity_assessment = isNotCrop
+            ? 'Not Applicable'
+            : isHealthyResult
+                ? 'None (No visible symptoms)'
+                : (result.diagnosis_status === 'Unable to Identify Reliably' || !result.segmentation_model_loaded)
+                    ? 'Requires Field Assessment'
+                    : (result.severity || 'Requires Field Assessment');
+
+        // Retrieve verified scientific info & REAL clickable references from RAG knowledge base
+        const kbEntry = (!isNotCrop && !isUnknownDisease) ? lookupDiseaseKB(result.disease, result.crop) : null;
+        if (kbEntry) {
+            result.kb_verified = true;
+            result.kb_id = kbEntry.id;
+            result.scientific_name = result.scientific_name || kbEntry.scientific_name;
+            result.pathogen = kbEntry.pathogen || result.pathogen;
+            result.causes = kbEntry.causes || '';
+            result.references = Array.isArray(kbEntry.references) ? kbEntry.references : [];
+            result.recommendations = {
+                cultural: kbEntry.cultural || [],
+                organic_solutions: kbEntry.biological || [],
+                pesticides: kbEntry.chemical || [],
+                preventive_steps: kbEntry.prevention || []
+            };
+        } else {
+            result.kb_verified = false;
+            result.references = [];
+            result.causes = result.causes || '';
+            result.recommendations = {
+                cultural: result.recommendations?.cultural || [],
+                organic_solutions: result.recommendations?.organic_solutions || [],
+                pesticides: [],
+                preventive_steps: result.recommendations?.preventive_steps || []
+            };
+        }
+
+        // STRICT TREATMENT VALIDATION: Withhold chemical recommendations when diagnosis is uncertain,
+        // crop is unknown, pathogen is viral/nutrient/healthy, or entry is not KB-verified.
+        const nonChemicalPathogen = ['Viral', 'Nutrient Deficiency', 'None'].includes(result.pathogen);
+        if (
+            isNotCrop ||
+            isHealthyResult ||
+            !kbEntry ||
+            result.diagnosis_status !== 'Strong Match' ||
+            result.crop === 'Unknown Crop' ||
+            nonChemicalPathogen
+        ) {
+            result.recommendations.pesticides = [];
+            result.chemical_withheld = !isNotCrop && !isHealthyResult;
+            result.chemical_withheld_reason = nonChemicalPathogen
+                ? `Chemical sprays are not applicable for ${result.pathogen} conditions.`
+                : result.crop === 'Unknown Crop'
+                    ? 'Chemical recommendations are withheld until the crop is confirmed.'
+                    : result.diagnosis_status !== 'Strong Match'
+                        ? `Chemical recommendations are withheld because diagnosis status is "${result.diagnosis_status}". Confirm symptoms or consult a local KVK expert first.`
+                        : 'No verified regional chemical guidance is available in the knowledge base for this condition.';
+        } else {
+            result.chemical_withheld = false;
+            result.chemical_withheld_reason = '';
+        }
+
+        // Honest limitations & uncertainty block
+        result.limitations = [
+            'Visual AI assessment only — NOT a laboratory or field-confirmed diagnosis.',
+            'Confidence score is uncalibrated until a trained, independently benchmarked EfficientNet model is deployed.',
+            'Pixel-level lesion segmentation model (U-Net/YOLO-Seg) is not yet loaded; affected area is reported as "Measurement unavailable".'
+        ];
+        if (isBlurry) {
+            result.limitations.unshift('Submitted image appears blurry or low-quality; please retake a sharp close-up in daylight.');
+        }
 
         if (result.disease && result.disease !== 'Unknown' && result.disease !== 'Not a Crop') {
             if (db) {

@@ -1059,17 +1059,20 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                                     {result.disease !== 'Not a Crop' && (
                                         <div className="bg-white p-5 grid grid-cols-3 divide-x divide-slate-100">
                                             {[
-                                                { label: 'Detected Crop', value: t(result.crop) || result.crop, icon: <Leaf size={14} className="text-emerald-600" /> },
-                                                { label: 'Pathogen Type', value: result.pathogen || 'Biological', icon: <Activity size={14} className="text-indigo-500" /> },
-                                                { label: 'Risk Level', value: t(result.severity) || result.severity, icon: <AlertCircle size={14} className={result.severity === 'High' || result.severity === 'Critical' ? 'text-rose-500' : result.severity === 'Medium' ? 'text-amber-500' : 'text-emerald-500'} />, colored: true },
+                                                { label: 'Detected Crop', value: t(result.crop) || result.crop, sub: result.crop_status || '', icon: <Leaf size={14} className="text-emerald-600" /> },
+                                                { label: 'Pathogen Type', value: result.pathogen || 'Unknown', sub: result.kb_verified ? 'KB Verified' : 'Unverified', icon: <Activity size={14} className="text-indigo-500" /> },
+                                                { label: 'Severity / Risk', value: result.severity_assessment || t(result.severity) || result.severity, sub: result.diagnosis_status || '', icon: <AlertCircle size={14} className={result.severity === 'High' || result.severity === 'Critical' ? 'text-rose-500' : result.severity === 'Medium' ? 'text-amber-500' : 'text-emerald-500'} />, colored: true },
                                             ].map((m, i) => (
-                                                <div key={i} className="px-4 first:pl-0 last:pr-0 space-y-1">
+                                                <div key={i} className="px-4 first:pl-0 last:pr-0 space-y-0.5">
                                                     <div className="flex items-center gap-1.5 text-[9px] font-black text-slate-400 uppercase tracking-widest">
                                                         {m.icon} {m.label}
                                                     </div>
-                                                    <p className={`text-sm font-black ${m.colored ? (result.severity === 'High' || result.severity === 'Critical' ? 'text-rose-600' : result.severity === 'Medium' ? 'text-amber-600' : 'text-emerald-600') : 'text-slate-800'}`}>
+                                                    <p className={`text-sm font-black leading-tight ${m.colored ? (result.severity === 'High' || result.severity === 'Critical' ? 'text-rose-600' : result.severity === 'Medium' ? 'text-amber-600' : 'text-emerald-600') : 'text-slate-800'}`}>
                                                         {m.value}
                                                     </p>
+                                                    {m.sub && (
+                                                        <p className="text-[9.5px] font-semibold text-slate-400">{m.sub}</p>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>
@@ -1080,20 +1083,28 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                                 {Number.isFinite(result.confidence) && result.disease !== 'Not a Crop' && (
                                     <div className="bg-white rounded-2xl border border-slate-200 shadow p-5 space-y-4">
                                         <div>
-                                            <div className="flex items-center justify-between mb-1">
-                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">AI Assessment Match</p>
+                                            <div className="flex items-center justify-between mb-1 gap-2 flex-wrap">
+                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Diagnosis Status</p>
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                                                        result.confidence >= 80 ? 'bg-emerald-100 text-emerald-700'
-                                                            : result.confidence >= 60 ? 'bg-amber-100 text-amber-700'
+                                                    <span className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase ${
+                                                        result.diagnosis_status === 'Strong Match'
+                                                            ? 'bg-emerald-100 text-emerald-700'
+                                                            : result.diagnosis_status === 'Possible Match'
+                                                                ? 'bg-amber-100 text-amber-700'
                                                                 : 'bg-rose-100 text-rose-700'
                                                     }`}>
-                                                        {result.confidence >= 80 ? 'High Match' : result.confidence >= 60 ? 'Moderate' : 'Low Match'}
+                                                        {result.diagnosis_status || 'Possible Match'}
                                                     </span>
-                                                    <p className="text-sm font-black text-emerald-700">~{result.confidence}%</p>
+                                                    {result.confidence_calibrated && (
+                                                        <p className="text-sm font-black text-emerald-700">{result.confidence}%</p>
+                                                    )}
                                                 </div>
                                             </div>
-                                            <p className="text-[10px] text-slate-400 font-semibold mb-2">Estimated visual match — not a lab-verified probability.</p>
+                                            <p className="text-[10px] text-slate-400 font-semibold mb-2">
+                                                {result.confidence_calibrated
+                                                    ? 'Calibrated classification score — still not laboratory confirmation.'
+                                                    : 'Uncalibrated visual assessment — not a validated probability or lab test.'}
+                                            </p>
                                             <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                                                 <motion.div
                                                     className="h-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-green-400"
@@ -1146,7 +1157,17 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                                             </div>
                                         )}
 
-                                        {analysis && (() => {
+                                        {!result.segmentation_model_loaded ? (
+                                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50 rounded-xl p-3">
+                                                <div>
+                                                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Measured Affected Area</p>
+                                                    <p className="text-[10px] text-slate-400 font-semibold mt-0.5">Pixel-level segmentation model (U-Net / YOLO-Seg) not yet loaded.</p>
+                                                </div>
+                                                <span className="shrink-0 px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-[10px] font-black uppercase">
+                                                    {result.affected_area_status || 'Measurement unavailable'}
+                                                </span>
+                                            </div>
+                                        ) : analysis && (() => {
                                             const rawH = Math.max(0, Number(analysis.health_index) || 0);
                                             const rawC = Math.max(0, Number(analysis.chlorosis_index) || 0);
                                             const rawN = Math.max(0, Number(analysis.necrosis_index) || 0);
@@ -1310,7 +1331,9 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                                                                 </Link>
                                                             </div>
                                                         )) : (
-                                                            <p className="text-slate-400 text-xs font-semibold p-3 text-center">No chemical treatment required.</p>
+                                                            <p className="text-slate-600 text-xs font-semibold p-3 text-center bg-slate-50 rounded-xl border border-slate-100">
+                                                                {result.chemical_withheld_reason || 'No chemical treatment recommended without confirmed diagnosis.'}
+                                                            </p>
                                                         )}
                                                     </div>
                                                 )}
@@ -1338,6 +1361,43 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                                                 No signs of disease detected. Continue regular monitoring and care for best results. Consider preventive spraying during humid seasons.
                                             </p>
                                         </div>
+                                    </div>
+                                )}
+
+                                {/* VERIFIED SCIENTIFIC REFERENCES & LIMITATIONS */}
+                                {result.disease !== 'Not a Crop' && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {Array.isArray(result.references) && result.references.length > 0 && (
+                                            <div className="bg-white rounded-2xl border border-slate-200 shadow p-4 space-y-2">
+                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Scientific References</p>
+                                                <ul className="space-y-1.5">
+                                                    {result.references.map((ref, i) => (
+                                                        <li key={i}>
+                                                            <a
+                                                                href={ref.url}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-xs font-bold text-emerald-700 hover:text-emerald-900 hover:underline flex items-center gap-1.5"
+                                                            >
+                                                                <ArrowRight size={11} className="shrink-0" />
+                                                                <span>{ref.title}</span>
+                                                            </a>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+
+                                        {Array.isArray(result.limitations) && result.limitations.length > 0 && (
+                                            <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 space-y-2">
+                                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Limitations &amp; Uncertainty</p>
+                                                <ul className="space-y-1">
+                                                    {result.limitations.map((lim, i) => (
+                                                        <li key={i} className="text-[11px] font-semibold text-slate-600 leading-snug">• {lim}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

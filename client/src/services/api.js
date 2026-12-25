@@ -413,7 +413,7 @@ export const forgotPasswordPhone = async (phone) => {
 };
 
 export const forgotPasswordEmail = async (email) => {
-    const response = await api.post('/auth/forgot-password-email', { email });
+    const response = await api.post('/auth/forgot-password-email', { email }, { timeout: 6000 });
     return response.data;
 };
 

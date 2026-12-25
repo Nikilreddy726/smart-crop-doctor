@@ -2676,11 +2676,17 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
                 host: process.env.SMTP_HOST,
                 port: Number(process.env.SMTP_PORT || 587),
                 secure: Number(process.env.SMTP_PORT) === 465,
-                auth: { user: smtpUser, pass: smtpPass }
+                auth: { user: smtpUser, pass: smtpPass },
+                connectionTimeout: 5000,
+                greetingTimeout: 5000,
+                socketTimeout: 8000
             })
             : nodemailer.createTransport({
                 service: 'gmail',
-                auth: { user: smtpUser, pass: smtpPass }
+                auth: { user: smtpUser, pass: smtpPass },
+                connectionTimeout: 5000,
+                greetingTimeout: 5000,
+                socketTimeout: 8000
             });
 
         const html = `

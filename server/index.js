@@ -2635,8 +2635,9 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
 });
 
 // Endpoint to send personalized HTML password reset email ("Hello <Name>,")
-// Uses SMTP_EMAIL + SMTP_PASSWORD (Gmail App Password) or custom SMTP_HOST/PORT/USER/PASS.
-// Returns { sent: false, fallbackToFirebase: true } cleanly when SMTP is not yet configured.
+// Tier 1: Brevo HTTPS API (port 443 — works on Render free tier!)
+// Tier 2: SMTP_EMAIL + SMTP_PASSWORD (Gmail App Password / custom SMTP — works locally)
+// Tier 3: Returns { sent: false, fallbackToFirebase: true } so client falls back seamlessly.
 app.post('/api/auth/forgot-password-email', async (req, res) => {
     const rawEmail = (req.body?.email || '').toString().trim().toLowerCase();
     if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
@@ -2646,10 +2647,11 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
         return res.json({ sent: false, fallbackToFirebase: true, reason: 'Firebase Admin not initialized.' });
     }
 
+    const brevoKey = (process.env.BREVO_API_KEY || '').trim();
     const smtpUser = process.env.SMTP_USER || process.env.SMTP_EMAIL || '';
     const smtpPass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || '';
-    if (!smtpUser || !smtpPass) {
-        return res.json({ sent: false, fallbackToFirebase: true, reason: 'SMTP not configured.' });
+    if (!brevoKey && (!smtpUser || !smtpPass)) {
+        return res.json({ sent: false, fallbackToFirebase: true, reason: 'No email provider configured.' });
     }
 
     try {
@@ -2669,25 +2671,9 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
             '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
         }[ch]));
         const resetLink = await admin.auth().generatePasswordResetLink(rawEmail);
-
-        const nodemailer = require('nodemailer');
-        const transporter = process.env.SMTP_HOST
-            ? nodemailer.createTransport({
-                host: process.env.SMTP_HOST,
-                port: Number(process.env.SMTP_PORT || 587),
-                secure: Number(process.env.SMTP_PORT) === 465,
-                auth: { user: smtpUser, pass: smtpPass },
-                connectionTimeout: 5000,
-                greetingTimeout: 5000,
-                socketTimeout: 8000
-            })
-            : nodemailer.createTransport({
-                service: 'gmail',
-                auth: { user: smtpUser, pass: smtpPass },
-                connectionTimeout: 5000,
-                greetingTimeout: 5000,
-                socketTimeout: 8000
-            });
+        const senderEmail = process.env.BREVO_SENDER_EMAIL || smtpUser || 'nikilreddy317@gmail.com';
+        const subject = 'Reset your password for Smart Crop Doctor';
+        const textContent = `Hello ${displayName},\n\nClick this link to reset your Smart Crop Doctor password for ${rawEmail}:\n${resetLink}\n\nIf you didn't request this, you can safely ignore this email.\n\n- Smart Crop Doctor Team`;
 
         const html = `
 <!doctype html>
@@ -2731,15 +2717,69 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
 </body>
 </html>`;
 
+        // Tier 1: Brevo HTTPS API (works everywhere including Render free tier)
+        if (brevoKey) {
+            try {
+                await axios.post(
+                    'https://api.brevo.com/v3/smtp/email',
+                    {
+                        sender: { name: 'Smart Crop Doctor', email: senderEmail },
+                        to: [{ email: rawEmail, name: displayName }],
+                        subject,
+                        htmlContent: html,
+                        textContent
+                    },
+                    {
+                        headers: {
+                            'api-key': brevoKey,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        timeout: 5500
+                    }
+                );
+                return res.json({ sent: true, custom: true, provider: 'brevo', message: 'Personalized reset email sent.' });
+            } catch (brevoErr) {
+                console.warn('Brevo HTTPS email failed:', brevoErr.response?.data || brevoErr.message);
+                if (!smtpUser || !smtpPass) {
+                    return res.json({
+                        sent: false,
+                        fallbackToFirebase: true,
+                        reason: brevoErr.response?.data?.message || brevoErr.message
+                    });
+                }
+            }
+        }
+
+        // Tier 2: Gmail / Custom SMTP fallback
+        const nodemailer = require('nodemailer');
+        const transporter = process.env.SMTP_HOST
+            ? nodemailer.createTransport({
+                host: process.env.SMTP_HOST,
+                port: Number(process.env.SMTP_PORT || 587),
+                secure: Number(process.env.SMTP_PORT) === 465,
+                auth: { user: smtpUser, pass: smtpPass },
+                connectionTimeout: 5000,
+                greetingTimeout: 5000,
+                socketTimeout: 8000
+            })
+            : nodemailer.createTransport({
+                service: 'gmail',
+                auth: { user: smtpUser, pass: smtpPass },
+                connectionTimeout: 5000,
+                greetingTimeout: 5000,
+                socketTimeout: 8000
+            });
+
         await transporter.sendMail({
             from: `"Smart Crop Doctor" <${smtpUser}>`,
             to: rawEmail,
-            subject: 'Reset your password for Smart Crop Doctor',
-            text: `Hello ${displayName},\n\nClick this link to reset your Smart Crop Doctor password for ${rawEmail}:\n${resetLink}\n\nIf you didn't request this, you can safely ignore this email.\n\n- Smart Crop Doctor Team`,
+            subject,
+            text: textContent,
             html
         });
 
-        return res.json({ sent: true, custom: true, message: 'Personalized reset email sent.' });
+        return res.json({ sent: true, custom: true, provider: 'smtp', message: 'Personalized reset email sent.' });
     } catch (err) {
         console.error('Custom reset email failed, falling back to Firebase:', err.message);
         return res.json({ sent: false, fallbackToFirebase: true, reason: err.message });

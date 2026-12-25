@@ -10,6 +10,16 @@ Smart Crop Doctor is a full-stack web application that helps farmers diagnose cr
 
 ---
 
+## Screenshots
+
+| Home Page | Login & Register |
+|---|---|
+| ![Smart Crop Doctor Home](docs/screenshots/home.png) | ![Smart Crop Doctor Login](docs/screenshots/login.png) |
+
+*(Drop `detect.png`, `dashboard.png`, `weather.png`, `mandi.png`, `shops.png`, and `profit.png` into `docs/screenshots/` to complete the gallery.)*
+
+---
+
 ## Table of Contents
 1. [Key Features](#key-features)
 2. [Architecture](#architecture)

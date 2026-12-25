@@ -2655,13 +2655,17 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
     }
 
     try {
-        // Lookup user to personalize greeting — avoid disclosing non-existence
+        // Lookup user to verify registration and personalize greeting
         let userRecord = null;
         try {
             userRecord = await admin.auth().getUserByEmail(rawEmail);
         } catch (err) {
             if (err.code === 'auth/user-not-found') {
-                return res.json({ sent: true, message: 'If this email is registered, a reset link has been sent.' });
+                return res.status(404).json({
+                    sent: false,
+                    notRegistered: true,
+                    error: 'No account found with this email address. Please check the email or register a new account.'
+                });
             }
             throw err;
         }

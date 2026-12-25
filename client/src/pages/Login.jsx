@@ -425,16 +425,24 @@ const Login = () => {
                 try {
                     const customRes = await forgotPasswordEmail(id);
                     if (customRes?.sent) sentCustom = true;
-                } catch {
-                    // Fall back to Firebase built-in reset email seamlessly
+                } catch (customErr) {
+                    if (customErr?.response?.status === 404 || customErr?.response?.data?.notRegistered) {
+                        setBanner({
+                            type: 'warn',
+                            title: 'Account Not Found',
+                            desc: customErr.response?.data?.error || `No account is registered with ${id}. Please check the email address or create a new account.`
+                        });
+                        return;
+                    }
+                    // Otherwise fall back to Firebase built-in reset email seamlessly
                 }
                 if (!sentCustom) {
                     await resetPassword(id);
                 }
                 setBanner({
                     type: 'success',
-                    title: 'Reset Request Processed',
-                    desc: `If ${id} is registered, a password reset link has been sent. Please check both your Inbox and Spam/Junk folder.`
+                    title: 'Reset Link Sent',
+                    desc: `A password reset link has been sent to ${id}. Please check both your Inbox and Spam/Junk folder.`
                 });
                 setResetEmail('');
             } else {

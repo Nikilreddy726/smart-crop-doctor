@@ -16,7 +16,29 @@ Smart Crop Doctor is a full-stack web application that helps farmers diagnose cr
 |---|---|
 | ![Smart Crop Doctor Home](docs/screenshots/home.png) | ![Smart Crop Doctor Login](docs/screenshots/login.png) |
 
-*(Drop `detect.png`, `dashboard.png`, `weather.png`, `mandi.png`, `shops.png`, and `profit.png` into `docs/screenshots/` to complete the gallery.)*
+| AI Crop Disease Scanner | Dashboard |
+|---|---|
+| ![AI Crop Disease Scanner](docs/screenshots/detect.jpg) | ![Dashboard](docs/screenshots/dashboard.jpg) |
+
+| Local Weather & Spray Advisory | Live Mandi Prices |
+|---|---|
+| ![Local Weather](docs/screenshots/weather.jpg) | ![Live Mandi Prices](docs/screenshots/mandi.jpg) |
+
+| Agri-Shops Live Map | Profit Tracker |
+|---|---|
+| ![Agri-Shops Live Map](docs/screenshots/shops.jpg) | ![Profit Tracker](docs/screenshots/profit.jpg) |
+
+| Fertilizer Calculator | Government Schemes |
+|---|---|
+| ![Fertilizer Calculator](docs/screenshots/fertilizer.jpg) | ![Government Schemes](docs/screenshots/schemes.jpg) |
+
+| Crop Community | Detection History |
+|---|---|
+| ![Crop Community](docs/screenshots/community.jpg) | ![Detection History](docs/screenshots/history.jpg) |
+
+| Admin Sign In | Admin Control Panel |
+|---|---|
+| ![Admin Sign In](docs/screenshots/admin-login.jpg) | ![Admin Control Panel](docs/screenshots/admin.jpg) |
 
 ---
 

@@ -612,7 +612,26 @@ app.post('/api/admin/users/:uid/restore', requireAdmin, async (req, res) => {
     }
 });
 
-// Permanently delete user from Firebase Auth & Recycle Bin
+// Helper to batch-delete all Firestore docs matching a field==value query
+const deleteDocsByQuery = async (collectionName, field, value) => {
+    if (!db || !value) return 0;
+    const snap = await db.collection(collectionName).where(field, '==', value).get();
+    if (snap.empty) return 0;
+    const chunks = [];
+    for (let i = 0; i < snap.docs.length; i += 400) {
+        chunks.push(snap.docs.slice(i, i + 400));
+    }
+    let count = 0;
+    for (const chunk of chunks) {
+        const batch = db.batch();
+        chunk.forEach((doc) => batch.delete(doc.ref));
+        await batch.commit();
+        count += chunk.length;
+    }
+    return count;
+};
+
+// Permanently delete user from Firebase Auth, Recycle Bin & ALL user data in Firestore
 app.delete('/api/admin/users/:uid/permanent', requireAdmin, async (req, res) => {
     const { uid } = req.params;
     if (uid === req.adminUser.uid) {
@@ -622,15 +641,55 @@ app.delete('/api/admin/users/:uid/permanent', requireAdmin, async (req, res) => 
         try {
             await admin.auth().deleteUser(uid);
         } catch (authErr) {
-            // If user already removed from Auth, still clean up recycle bin doc
+            // If user already removed from Auth, still clean up recycle bin & Firestore data
             if (authErr.code !== 'auth/user-not-found') throw authErr;
         }
+
+        const deletedCounts = {
+            predictions: 0,
+            profit_cycles: 0,
+            community: 0,
+            shops: 0,
+            detection_feedback: 0,
+            user_prefs: 0
+        };
+
         if (db) {
-            await db.collection('deleted_users').doc(uid).delete();
+            // 1. Delete user profile / recycle bin / synced preferences
+            await db.collection('deleted_users').doc(uid).delete().catch(() => {});
+            const prefsDoc = db.collection('user_prefs').doc(uid);
+            const prefsSnap = await prefsDoc.get();
+            if (prefsSnap.exists) {
+                await prefsDoc.delete();
+                deletedCounts.user_prefs = 1;
+            }
+
+            // 2. Cascade-delete ALL user-owned documents across every collection
+            deletedCounts.predictions = await deleteDocsByQuery('predictions', 'userId', uid);
+            deletedCounts.profit_cycles = await deleteDocsByQuery('profit_cycles', 'userId', uid);
+            deletedCounts.community = (await deleteDocsByQuery('community', 'userId', uid))
+                + (await deleteDocsByQuery('community', 'authorId', uid));
+            deletedCounts.shops = (await deleteDocsByQuery('shops', 'userId', uid))
+                + (await deleteDocsByQuery('shops', 'ownerId', uid));
+            deletedCounts.detection_feedback = await deleteDocsByQuery('detection_feedback', 'userId', uid);
         } else {
             localDeletedUsers.delete(uid);
+            for (let i = localPredictions.length - 1; i >= 0; i--) {
+                if (localPredictions[i]?.userId === uid) {
+                    localPredictions.splice(i, 1);
+                    deletedCounts.predictions += 1;
+                }
+            }
+            for (let i = localDetectionFeedback.length - 1; i >= 0; i--) {
+                if (localDetectionFeedback[i]?.userId === uid) {
+                    localDetectionFeedback.splice(i, 1);
+                    deletedCounts.detection_feedback += 1;
+                }
+            }
         }
-        return res.json({ success: true });
+
+        const totalDeleted = Object.values(deletedCounts).reduce((a, b) => a + b, 0);
+        return res.json({ success: true, totalDeleted, deletedCounts });
     } catch (e) {
         return res.status(500).json({ error: e.message });
     }

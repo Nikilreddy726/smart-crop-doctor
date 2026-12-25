@@ -121,8 +121,8 @@ const Admin = () => {
     const handlePermanentDeleteUser = (target) => {
         const label = target.email || target.phoneNumber || target.displayName || target.uid;
         setConfirmModal({
-            title: 'Permanently Delete User',
-            message: `Permanently delete "${label}" from Firebase Authentication and the Recycle Bin? This action cannot be undone.`,
+            title: 'Permanently Delete User & All Data',
+            message: `Permanently delete "${label}" and ALL of their data (crop scans, profit cycles, synced preferences, community posts, shops, and feedback)? This action cannot be undone.`,
             confirmLabel: 'Delete Forever',
             tone: 'red',
             onConfirm: async () => {
@@ -130,9 +130,10 @@ const Admin = () => {
                 setBusyId(target.uid);
                 try {
                     const token = await user.getIdToken();
-                    await permanentDeleteAdminUser(token, target.uid);
+                    const res = await permanentDeleteAdminUser(token, target.uid);
                     setRecycledUsers(prev => prev.filter(r => r.uid !== target.uid));
-                    showNotice(`${label} deleted permanently.`);
+                    const extra = typeof res?.totalDeleted === 'number' ? ` (${res.totalDeleted} related records wiped)` : '';
+                    showNotice(`${label} and all data deleted permanently${extra}.`);
                 } catch (err) {
                     showNotice(err.response?.data?.error || 'Failed to permanently delete user.');
                 } finally {

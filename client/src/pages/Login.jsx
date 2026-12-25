@@ -448,6 +448,14 @@ const Login = () => {
                     });
                 }
             } else if (isEmail(id)) {
+                if (id.toLowerCase() === 'admin317@gmail.com') {
+                    setBanner({
+                        type: 'error',
+                        title: 'Admin Account Protected',
+                        desc: 'Admin passwords cannot be reset here. Please go back, click "Sign in as Admin", and use "Need Admin Recovery?" to reset via Firebase Console.'
+                    });
+                    return;
+                }
                 let sentCustom = false;
                 try {
                     const customRes = await forgotPasswordEmail(id);

@@ -2590,14 +2590,21 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
 
         const shadowEmail = `${cleanPhone}@farmer.com`;
 
-        // 1. Verify user exists
+        // 1. Verify user exists and is not disabled / recycled
+        let phoneUserRecord = null;
         try {
-            await admin.auth().getUserByEmail(shadowEmail);
+            phoneUserRecord = await admin.auth().getUserByEmail(shadowEmail);
         } catch (err) {
             if (err.code === 'auth/user-not-found') {
                 return res.status(404).json({ error: "No account found with this phone number." });
             }
             throw err;
+        }
+        if (phoneUserRecord.disabled) {
+            return res.status(403).json({
+                disabled: true,
+                error: "Your account has been disabled by the administrator. Password reset is unavailable until your account is restored."
+            });
         }
 
         // 2. Generate password reset link
@@ -2668,6 +2675,15 @@ app.post('/api/auth/forgot-password-email', async (req, res) => {
                 });
             }
             throw err;
+        }
+
+        // 1b. Block password reset for disabled / recycled accounts
+        if (userRecord.disabled) {
+            return res.status(403).json({
+                sent: false,
+                disabled: true,
+                error: 'Your account has been disabled by the administrator. Password reset is unavailable until your account is restored.'
+            });
         }
 
         const displayName = (userRecord.displayName || '').trim() || rawEmail.split('@')[0];

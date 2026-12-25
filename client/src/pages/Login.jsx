@@ -462,6 +462,14 @@ const Login = () => {
                     const customRes = await forgotPasswordEmail(id);
                     if (customRes?.sent) sentCustom = true;
                 } catch (customErr) {
+                    if (customErr?.response?.status === 403 || customErr?.response?.data?.disabled) {
+                        setBanner({
+                            type: 'warn',
+                            title: 'Account Disabled',
+                            desc: customErr.response?.data?.error || 'Your account has been disabled by the administrator. Password reset is unavailable until your account is restored.'
+                        });
+                        return;
+                    }
                     if (customErr?.response?.status === 404 || customErr?.response?.data?.notRegistered) {
                         setBanner({
                             type: 'warn',
@@ -486,8 +494,17 @@ const Login = () => {
             }
         } catch (err) {
             console.error('Forgot error:', err);
-            if (err?.code === 'auth/user-not-found') setBanner({ type: 'warn', title: '👤 Not Registered', desc: 'No account found. Please check your details.' });
-            else setBanner(getFriendlyError(err));
+            if (err?.response?.status === 403 || err?.response?.data?.disabled) {
+                setBanner({
+                    type: 'warn',
+                    title: 'Account Disabled',
+                    desc: err.response?.data?.error || 'Your account has been disabled by the administrator. Password reset is unavailable until your account is restored.'
+                });
+            } else if (err?.code === 'auth/user-not-found') {
+                setBanner({ type: 'warn', title: '👤 Not Registered', desc: 'No account found. Please check your details.' });
+            } else {
+                setBanner(getFriendlyError(err));
+            }
         } finally {
             setLoading(false);
         }

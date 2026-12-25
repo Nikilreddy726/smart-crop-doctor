@@ -366,8 +366,20 @@ const Login = () => {
                 if (password.length < 6) { setBanner({ type: 'warn', title: 'Weak Password', desc: 'Password must be at least 6 characters long.' }); return; }
 
                 await registerUser(shadowEmail, password, name);
+                await signOut(auth);
                 localStorage.removeItem('local_crop_scans');
-                navigate(location.state?.redirectUrl || '/dashboard');
+                setMode('login');
+                setAdminMode(false);
+                setEmail(id);
+                setPassword('');
+                setConfirmPassword('');
+                setName('');
+                setInputsUnlocked(true);
+                setBanner({
+                    type: 'success',
+                    title: 'Account Created Successfully',
+                    desc: 'Please sign in with your registered email/phone and password to continue.'
+                });
             }
 
         } catch (err) {
@@ -402,9 +414,19 @@ const Login = () => {
             }
             if (name) await updateProfile(phoneUser, { displayName: name });
             await signOut(auth);
-            await loginUser(shadowEmail, password);
             localStorage.removeItem('local_crop_scans');
-            navigate(location.state?.redirectUrl || '/dashboard');
+            setMode('login');
+            setAdminMode(false);
+            setEmail(pendingPhone || '');
+            setPassword('');
+            setConfirmPassword('');
+            setName('');
+            setInputsUnlocked(true);
+            setBanner({
+                type: 'success',
+                title: 'Account Created Successfully',
+                desc: 'Please sign in with your registered mobile number and password to continue.'
+            });
         } catch (err) {
             console.error('OTP register error:', err);
             setBanner(getFriendlyError(err));

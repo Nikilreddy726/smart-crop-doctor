@@ -303,10 +303,22 @@ const Login = () => {
         setLoading(true);
         try {
             const id = email.trim();
+            if (mode !== 'login' && !name.trim()) {
+                setBanner({ type: 'warn', title: 'Full Name Required', desc: 'Please enter your full name to create your account.' });
+                return;
+            }
+            if (!id) {
+                setBanner({ type: 'warn', title: 'Email or Phone Required', desc: 'Please enter your email address or 10-digit mobile number.' });
+                return;
+            }
             const phoneMode = isPhone(id);
             const emailMode = isEmail(id);
             if (!phoneMode && !emailMode) {
-                setBanner({ type: 'warn', title: '✉️ Invalid Format', desc: 'Enter a valid email or 10-digit phone number.' });
+                setBanner({ type: 'warn', title: 'Invalid Format', desc: 'Please enter a valid email address or 10-digit mobile number.' });
+                return;
+            }
+            if (!password) {
+                setBanner({ type: 'warn', title: 'Password Required', desc: 'Please enter your password to continue.' });
                 return;
             }
             const shadowEmail = phoneMode ? shadow(id) : id;
@@ -321,8 +333,9 @@ const Login = () => {
                     navigate(location.state?.redirectUrl || '/dashboard');
                 }
             } else {
-                if (password !== confirmPassword) { setBanner({ type: 'warn', title: '🔑 Passwords Don\'t Match', desc: 'Both password fields must be identical.' }); return; }
-                if (password.length < 6) { setBanner({ type: 'warn', title: '⚠️ Weak Password', desc: 'Password must be at least 6 characters.' }); return; }
+                if (!confirmPassword) { setBanner({ type: 'warn', title: 'Confirm Password Required', desc: 'Please re-enter your password to confirm.' }); return; }
+                if (password !== confirmPassword) { setBanner({ type: 'warn', title: 'Passwords Do Not Match', desc: 'Both password fields must be identical.' }); return; }
+                if (password.length < 6) { setBanner({ type: 'warn', title: 'Weak Password', desc: 'Password must be at least 6 characters long.' }); return; }
 
                 await registerUser(shadowEmail, password, name);
                 localStorage.removeItem('local_crop_scans');
@@ -459,8 +472,10 @@ const Login = () => {
     // ── Update Password ───────────────────────────────────────────────
     const handleUpdatePassword = async (e) => {
         e.preventDefault();
-        if (newPassword !== confirmNewPassword) { setBanner({ type: 'warn', title: '🔑 Passwords Don\'t Match', desc: 'Both fields must be identical.' }); return; }
-        if (newPassword.length < 6) { setBanner({ type: 'warn', title: '⚠️ Weak Password', desc: 'Must be at least 6 characters.' }); return; }
+        if (!newPassword) { setBanner({ type: 'warn', title: 'Password Required', desc: 'Please enter a new password.' }); return; }
+        if (newPassword.length < 6) { setBanner({ type: 'warn', title: 'Weak Password', desc: 'Password must be at least 6 characters long.' }); return; }
+        if (!confirmNewPassword) { setBanner({ type: 'warn', title: 'Confirm Password Required', desc: 'Please confirm your new password.' }); return; }
+        if (newPassword !== confirmNewPassword) { setBanner({ type: 'warn', title: 'Passwords Do Not Match', desc: 'Both password fields must be identical.' }); return; }
         setBanner(null);
         setLoading(true);
         try {
@@ -537,7 +552,7 @@ const Login = () => {
                 <h1 className="text-2xl font-black text-slate-900">Verify Phone</h1>
                 <p className="text-xs text-slate-500 font-semibold">OTP sent to <span className="text-emerald-600 font-black">+91 {pendingPhone}</span></p>
             </div>
-            <form onSubmit={handleOTPRegister} className="space-y-4">
+            <form noValidate onSubmit={handleOTPRegister} className="space-y-4">
                 <OtpInput value={otp} onChange={setOtp} />
                 {banner && <Banner msg={banner} onClose={clearBanner} />}
                 <Btn color="emerald" disabled={otp.replace(/\s/g,'').length < 6}><Shield size={16} /> Verify & Create Account</Btn>
@@ -556,7 +571,7 @@ const Login = () => {
                 <h1 className="text-2xl font-black text-slate-900">Verify Identity</h1>
                 <p className="text-xs text-slate-500 font-semibold">OTP sent to <span className="text-amber-600 font-black">+91 {pendingPhone}</span></p>
             </div>
-            <form onSubmit={handleOTPReset} className="space-y-4">
+            <form noValidate onSubmit={handleOTPReset} className="space-y-4">
                 <OtpInput value={otp} onChange={setOtp} />
                 {banner && <Banner msg={banner} onClose={clearBanner} />}
                 <Btn color="amber" disabled={otp.replace(/\s/g,'').length < 6}><Shield size={16} /> Verify OTP</Btn>
@@ -573,7 +588,7 @@ const Login = () => {
                 <h1 className="text-2xl font-black text-slate-900">Set New Password</h1>
                 <p className="text-xs text-slate-500 font-semibold">Identity verified ✅ Choose a strong password.</p>
             </div>
-            <form onSubmit={handleUpdatePassword} className="space-y-3">
+            <form noValidate onSubmit={handleUpdatePassword} className="space-y-3">
                 {[['New Password', newPassword, setNewPassword], ['Confirm Password', confirmNewPassword, setConfirmNewPassword]].map(([label, val, set], i) => (
                     <div key={i} className="space-y-1">
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">{label}</label>
@@ -605,7 +620,7 @@ const Login = () => {
                     or <span className="text-emerald-600 font-black">phone number</span> for an SMS reset link.
                 </p>
             </div>
-            <form onSubmit={handleForgot} className="space-y-4">
+            <form noValidate onSubmit={handleForgot} className="space-y-4">
                 <div className="space-y-1">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email or Phone</label>
                     <div className="relative">
@@ -700,7 +715,7 @@ const Login = () => {
             )}
 
             {/* Form */}
-            <form onSubmit={handleAuth} className={isLogin ? "space-y-2" : "space-y-1.5 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-3 md:gap-y-1"}>
+            <form noValidate onSubmit={handleAuth} className={isLogin ? "space-y-2" : "space-y-1.5 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-3 md:gap-y-1"}>
 
                 {!isLogin && (
                     <div className="space-y-0.5">

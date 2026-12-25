@@ -2634,6 +2634,112 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
     }
 });
 
+// Endpoint to send personalized HTML password reset email ("Hello <Name>,")
+// Uses SMTP_EMAIL + SMTP_PASSWORD (Gmail App Password) or custom SMTP_HOST/PORT/USER/PASS.
+// Returns { sent: false, fallbackToFirebase: true } cleanly when SMTP is not yet configured.
+app.post('/api/auth/forgot-password-email', async (req, res) => {
+    const rawEmail = (req.body?.email || '').toString().trim().toLowerCase();
+    if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (!firebaseInitialized) {
+        return res.json({ sent: false, fallbackToFirebase: true, reason: 'Firebase Admin not initialized.' });
+    }
+
+    const smtpUser = process.env.SMTP_USER || process.env.SMTP_EMAIL || '';
+    const smtpPass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD || '';
+    if (!smtpUser || !smtpPass) {
+        return res.json({ sent: false, fallbackToFirebase: true, reason: 'SMTP not configured.' });
+    }
+
+    try {
+        // Lookup user to personalize greeting — avoid disclosing non-existence
+        let userRecord = null;
+        try {
+            userRecord = await admin.auth().getUserByEmail(rawEmail);
+        } catch (err) {
+            if (err.code === 'auth/user-not-found') {
+                return res.json({ sent: true, message: 'If this email is registered, a reset link has been sent.' });
+            }
+            throw err;
+        }
+
+        const displayName = (userRecord.displayName || '').trim() || rawEmail.split('@')[0];
+        const safeName = displayName.replace(/[&<>"']/g, (ch) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+        const resetLink = await admin.auth().generatePasswordResetLink(rawEmail);
+
+        const nodemailer = require('nodemailer');
+        const transporter = process.env.SMTP_HOST
+            ? nodemailer.createTransport({
+                host: process.env.SMTP_HOST,
+                port: Number(process.env.SMTP_PORT || 587),
+                secure: Number(process.env.SMTP_PORT) === 465,
+                auth: { user: smtpUser, pass: smtpPass }
+            })
+            : nodemailer.createTransport({
+                service: 'gmail',
+                auth: { user: smtpUser, pass: smtpPass }
+            });
+
+        const html = `
+<!doctype html>
+<html>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background:#059669;padding:24px 28px;color:#ffffff;">
+              <h1 style="margin:0;font-size:20px;font-weight:800;letter-spacing:-0.3px;">Smart Crop Doctor</h1>
+              <p style="margin:4px 0 0;font-size:12px;opacity:0.9;">Password Reset Request</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <p style="margin:0 0 14px;font-size:15px;font-weight:700;color:#0f172a;">Hello ${safeName},</p>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
+                We received a request to reset the password for your <strong>Smart Crop Doctor</strong> account (<strong>${rawEmail}</strong>). Click the button below to choose a new password:
+              </p>
+              <p style="margin:0 0 24px;text-align:center;">
+                <a href="${resetLink}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 28px;border-radius:10px;">Reset Password</a>
+              </p>
+              <p style="margin:0 0 8px;font-size:12px;color:#64748b;">Or copy and paste this link into your browser:</p>
+              <p style="margin:0 0 20px;font-size:11px;word-break:break-all;color:#059669;">${resetLink}</p>
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
+                If you didn&rsquo;t request this password reset, you can safely ignore this email &mdash; your password will not change.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;text-align:center;">
+              &copy; ${new Date().getFullYear()} Smart Crop Doctor &middot; <a href="https://smart-doctor-crop.web.app" style="color:#059669;text-decoration:none;">smart-doctor-crop.web.app</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+        await transporter.sendMail({
+            from: `"Smart Crop Doctor" <${smtpUser}>`,
+            to: rawEmail,
+            subject: 'Reset your password for Smart Crop Doctor',
+            text: `Hello ${displayName},\n\nClick this link to reset your Smart Crop Doctor password for ${rawEmail}:\n${resetLink}\n\nIf you didn't request this, you can safely ignore this email.\n\n- Smart Crop Doctor Team`,
+            html
+        });
+
+        return res.json({ sent: true, custom: true, message: 'Personalized reset email sent.' });
+    } catch (err) {
+        console.error('Custom reset email failed, falling back to Firebase:', err.message);
+        return res.json({ sent: false, fallbackToFirebase: true, reason: err.message });
+    }
+});
+
 // JSON error handler (e.g., multer file filter / size errors)
 app.use((err, req, res, next) => {
     if (err instanceof multer.MulterError) {

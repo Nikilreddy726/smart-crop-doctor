@@ -11,7 +11,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import { loginUser, registerUser, signInWithGoogle, resetPassword } from '../services/firebase';
-import { resetPasswordPhone, forgotPasswordPhone } from '../services/api';
+import { resetPasswordPhone, forgotPasswordPhone, forgotPasswordEmail } from '../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../services/AuthContext';
@@ -408,7 +408,16 @@ const Login = () => {
                     });
                 }
             } else if (isEmail(id)) {
-                await resetPassword(id);
+                let sentCustom = false;
+                try {
+                    const customRes = await forgotPasswordEmail(id);
+                    if (customRes?.sent) sentCustom = true;
+                } catch {
+                    // Fall back to Firebase built-in reset email seamlessly
+                }
+                if (!sentCustom) {
+                    await resetPassword(id);
+                }
                 setBanner({
                     type: 'success',
                     title: 'Reset Request Processed',

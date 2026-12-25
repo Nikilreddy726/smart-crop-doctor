@@ -412,5 +412,10 @@ export const forgotPasswordPhone = async (phone) => {
     return response.data;
 };
 
+export const forgotPasswordEmail = async (email) => {
+    const response = await api.post('/auth/forgot-password-email', { email });
+    return response.data;
+};
+
 export default api;
 

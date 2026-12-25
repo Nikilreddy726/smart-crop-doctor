@@ -223,6 +223,7 @@ const Login = () => {
 
     const [mode, setMode] = useState('login');
     const [adminMode, setAdminMode] = useState(false);
+    const [inputsUnlocked, setInputsUnlocked] = useState(false);
     const savedUserEmailRef = useRef('');
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -673,9 +674,23 @@ const Login = () => {
                             placeholder="email@example.com  or  9876543210"
                             className="w-full bg-slate-50 border border-slate-200 focus:border-amber-400 focus:bg-white rounded-xl py-3 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
                     </div>
-                    <div className="flex gap-3 ml-1 mt-1">
-                        <span className="text-[9px] font-black text-blue-500">📧 Email → reset link</span>
-                        <span className="text-[9px] font-black text-emerald-500">📱 Phone → SMS reset link</span>
+                    <div className="grid grid-cols-2 gap-2 pt-1.5">
+                        <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[10px] font-bold transition-all ${
+                            isEmail(resetEmail)
+                                ? 'bg-blue-50 border-blue-200 text-blue-700'
+                                : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}>
+                            <Mail size={12} className="shrink-0" />
+                            <span className="truncate">Email → Reset link</span>
+                        </div>
+                        <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[10px] font-bold transition-all ${
+                            isPhone(resetEmail)
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}>
+                            <Phone size={12} className="shrink-0" />
+                            <span className="truncate">Phone → SMS link</span>
+                        </div>
                     </div>
                 </div>
                 {banner && <Banner msg={banner} onClose={clearBanner} />}
@@ -758,7 +773,7 @@ const Login = () => {
             )}
 
             {/* Form */}
-            <form noValidate onSubmit={handleAuth} className={isLogin ? "space-y-2" : "space-y-1.5 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-3 md:gap-y-1"}>
+            <form noValidate onSubmit={handleAuth} className={isLogin ? "space-y-2" : "space-y-2 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-3 md:gap-y-2.5"}>
 
                 {!isLogin && (
                     <div className="space-y-0.5">
@@ -777,8 +792,11 @@ const Login = () => {
                     <div className="relative">
                         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                         <input id="auth-email" name="email" autoComplete="username" type="text" required value={email}
+                            readOnly={isLogin && !inputsUnlocked}
+                            onFocus={() => setInputsUnlocked(true)}
+                            onMouseDown={() => setInputsUnlocked(true)}
                             onChange={e => { if (/^\d+$/.test(e.target.value) && e.target.value.length > 10) return; setEmail(e.target.value); }}
-                            placeholder="email@example.com  or  9876543210"
+                            placeholder={isLogin ? "email@example.com  or  9876543210" : "Email or 10-digit phone"}
                             className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
                     </div>
                     {!isLogin && isPhone(email) && (
@@ -793,6 +811,9 @@ const Login = () => {
                     <div className="relative">
                         <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                         <input id="auth-password" name="password" autoComplete={isLogin ? 'current-password' : 'new-password'} type={showPass ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)}
+                            readOnly={isLogin && !inputsUnlocked}
+                            onFocus={() => setInputsUnlocked(true)}
+                            onMouseDown={() => setInputsUnlocked(true)}
                             placeholder="••••••••"
                             className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-10 outline-none transition-all font-bold text-slate-900 text-sm" />
                         <button type="button" onClick={() => setShowPass(p => !p)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer" aria-label="Toggle password visibility">
@@ -856,12 +877,12 @@ const Login = () => {
                 )}
 
                 {banner && (
-                    <div className={!isLogin ? "md:col-span-2" : ""}>
+                    <div className={!isLogin ? "md:col-span-2 pt-3" : "pt-1"}>
                         <Banner msg={banner} onClose={clearBanner} />
                     </div>
                 )}
 
-                <div className={!isLogin ? "md:col-span-2" : ""}>
+                <div className={!isLogin ? "md:col-span-2 pt-3" : "pt-1"}>
                     <Btn color="emerald">
                         <><ChevronRight size={16} /> {isLogin ? 'Sign In' : 'Create Account'}</>
                     </Btn>

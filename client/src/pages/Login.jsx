@@ -324,15 +324,42 @@ const Login = () => {
             const shadowEmail = phoneMode ? shadow(id) : id;
 
             if (mode === 'login') {
-                const cred = await loginUser(shadowEmail, password);
+                const targetEmail = shadowEmail.toLowerCase();
+                const isAdminEmail = targetEmail === 'admin317@gmail.com';
+
+                if (!adminMode && isAdminEmail) {
+                    setBanner({
+                        type: 'error',
+                        title: 'Admin Account Detected',
+                        desc: 'This account is for administrators only. Please click "Sign in as Admin" below to access the Admin Control Panel.'
+                    });
+                    return;
+                }
+                if (adminMode && !isAdminEmail) {
+                    setBanner({
+                        type: 'error',
+                        title: 'Not an Admin Account',
+                        desc: 'Only authorized administrator accounts can sign in here. Please click "Back to User Login" below.'
+                    });
+                    return;
+                }
+
+                await loginUser(shadowEmail, password);
                 localStorage.removeItem('local_crop_scans');
-                const signedEmail = (cred?.user?.email || shadowEmail).toLowerCase();
-                if (signedEmail === 'admin317@gmail.com') {
+                if (adminMode && isAdminEmail) {
                     navigate('/admin');
                 } else {
                     navigate(location.state?.redirectUrl || '/dashboard');
                 }
             } else {
+                if (shadowEmail.toLowerCase() === 'admin317@gmail.com') {
+                    setBanner({
+                        type: 'error',
+                        title: 'Reserved Admin Email',
+                        desc: 'This email address is reserved for the administrator account. Please register with a different email or phone number.'
+                    });
+                    return;
+                }
                 if (!confirmPassword) { setBanner({ type: 'warn', title: 'Confirm Password Required', desc: 'Please re-enter your password to confirm.' }); return; }
                 if (password !== confirmPassword) { setBanner({ type: 'warn', title: 'Passwords Do Not Match', desc: 'Both password fields must be identical.' }); return; }
                 if (password.length < 6) { setBanner({ type: 'warn', title: 'Weak Password', desc: 'Password must be at least 6 characters long.' }); return; }

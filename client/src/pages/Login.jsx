@@ -82,6 +82,16 @@ const Banner = ({ msg, onClose }) => {
                 <div className="flex-1">
                     <p className="text-[11px] font-black">{msg.title}</p>
                     {msg.desc && <p className="text-[10px] font-semibold mt-0.5 leading-relaxed opacity-80">{msg.desc}</p>}
+                    {msg.link && (
+                        <a
+                            href={msg.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 mt-2 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[10px] font-black uppercase tracking-wider hover:bg-emerald-700 transition-colors"
+                        >
+                            {msg.linkLabel || 'Open Reset Link'}
+                        </a>
+                    )}
                 </div>
                 {onClose && <button onClick={onClose} className="opacity-50 hover:opacity-100"><XCircle size={13} /></button>}
             </div>
@@ -374,23 +384,36 @@ const Login = () => {
                 const cleanPhone = id.replace(/\D/g, '');
                 const res = await forgotPasswordPhone(cleanPhone);
                 if (res.devLink) {
-                    console.log(`[Dev Mode] Password Reset Link:`, res.devLink);
-                    setBanner({ 
-                        type: 'success', 
-                        title: '✅ Reset Link Sent via SMS!', 
-                        desc: `Password reset link sent to +91 ${cleanPhone}. (Dev Mode: Link logged to console)`
+                    setBanner({
+                        type: 'warn',
+                        title: 'SMS Unavailable (Local Mode)',
+                        desc: res.error
+                            ? `SMS could not be sent (${res.error}). Use the button below to reset the password directly while testing locally.`
+                            : `No active SMS gateway detected. Use the button below to reset the password directly while testing locally.`,
+                        link: res.devLink,
+                        linkLabel: 'Reset Password Now'
                     });
+                } else if (res.success) {
+                    setBanner({
+                        type: 'success',
+                        title: 'Reset Link Sent via SMS',
+                        desc: `A password reset link has been sent to +91 ${cleanPhone}. Link expires in 1 hour.`
+                    });
+                    setResetEmail('');
                 } else {
-                    setBanner({ 
-                        type: 'success', 
-                        title: '✅ Reset Link Sent via SMS!', 
-                        desc: `A password reset link has been sent to +91 ${cleanPhone}. Link expires in 1 hour.` 
+                    setBanner({
+                        type: 'error',
+                        title: 'SMS Delivery Failed',
+                        desc: res.error || 'Could not send reset SMS right now. Please try again later or ask the admin to reset your password.'
                     });
                 }
-                setResetEmail('');
             } else if (isEmail(id)) {
                 await resetPassword(id);
-                setBanner({ type: 'success', title: '✅ Reset Link Sent!', desc: `Check ${id} inbox and spam folder. Link expires in 1 hour.` });
+                setBanner({
+                    type: 'success',
+                    title: 'Reset Request Processed',
+                    desc: `If ${id} is registered, a password reset link has been sent. Please check both your Inbox and Spam/Junk folder.`
+                });
                 setResetEmail('');
             } else {
                 setBanner({ type: 'warn', title: '✉️ Invalid', desc: 'Enter a valid email or 10-digit phone number.' });
@@ -691,6 +714,11 @@ const Login = () => {
                             placeholder="email@example.com  or  9876543210"
                             className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-400 focus:bg-white rounded-xl py-2 pl-10 pr-4 outline-none transition-all font-bold text-slate-900 text-sm" />
                     </div>
+                    {!isLogin && isPhone(email) && (
+                        <p className="text-[9.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1">
+                            Mobile signup works with your 10-digit number + password. Save your password, or use Google / Gmail for instant email reset.
+                        </p>
+                    )}
                 </div>
 
                 <div className="space-y-0.5">
@@ -741,9 +769,21 @@ const Login = () => {
                             <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Remember Me</span>
                         </label>
                         <button type="button"
-                            onClick={() => { setMode('forgot'); setResetEmail(email); setBanner(null); }}
-                            className="text-[9px] font-black text-emerald-600 hover:text-emerald-800 transition-colors uppercase tracking-widest">
-                            Forgot Password?
+                            onClick={() => {
+                                if (isAdminLogin) {
+                                    setBanner({
+                                        type: 'info',
+                                        title: 'Admin Recovery',
+                                        desc: 'Reset the admin password in Firebase Console → Authentication → Users. To check the admin email, open Render → Environment → ADMIN_EMAILS.'
+                                    });
+                                } else {
+                                    setMode('forgot');
+                                    setResetEmail(email);
+                                    setBanner(null);
+                                }
+                            }}
+                            className="text-[9px] font-black text-emerald-600 hover:text-emerald-800 transition-colors uppercase tracking-widest cursor-pointer">
+                            {isAdminLogin ? 'Need Admin Recovery?' : 'Forgot Password?'}
                         </button>
                     </div>
                 )}

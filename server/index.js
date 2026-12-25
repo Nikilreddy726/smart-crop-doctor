@@ -2504,9 +2504,9 @@ const sendResetLinkSMS = async (phone, link) => {
     const formattedPhone = phone.startsWith('91') && phone.length === 12 ? `+${phone}` : phone.startsWith('+') ? phone : `+91${phone}`;
     const cleanDigits = formattedPhone.replace(/\D/g, ''); // 919876543210
     const raw10Digits = cleanDigits.slice(-10); // 9876543210
-    const message = `Smart Doctor Crop: Reset your password using this link: ${link}`;
+    const message = `Smart Crop Doctor: Reset your password using this link: ${link}`;
 
-    console.log(`[SMS OUTBOX] Sending to ${formattedPhone}: ${message}`);
+    let lastError = null;
 
     // Option 1: Fast2SMS
     const hasFast2SMS = process.env.FAST2SMS_API_KEY && !process.env.FAST2SMS_API_KEY.includes('YOUR_');
@@ -2520,12 +2520,18 @@ const sendResetLinkSMS = async (phone, link) => {
                     route: 'q',
                     numbers: raw10Digits
                 },
-                timeout: 5000
+                timeout: 8000
             });
             console.log(`Fast2SMS Response:`, response.data);
-            return;
+            if (response.data && response.data.return === true) {
+                return { sent: true, provider: 'fast2sms', error: null };
+            }
+            const msg = Array.isArray(response.data?.message) ? response.data.message.join(', ') : (response.data?.message || 'Fast2SMS rejected the SMS request.');
+            lastError = `Fast2SMS: ${msg}`;
         } catch (err) {
-            console.error("Fast2SMS sending failed:", err.message);
+            const apiMsg = err.response?.data?.message || err.message;
+            console.error("Fast2SMS sending failed:", apiMsg);
+            lastError = `Fast2SMS: ${Array.isArray(apiMsg) ? apiMsg.join(', ') : apiMsg}`;
         }
     }
 
@@ -2536,7 +2542,7 @@ const sendResetLinkSMS = async (phone, link) => {
     if (hasTwilio) {
         try {
             const authStr = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
-            const response = await axios.post(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, 
+            const response = await axios.post(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`,
                 new URLSearchParams({
                     To: formattedPhone,
                     From: process.env.TWILIO_PHONE_NUMBER,
@@ -2547,23 +2553,23 @@ const sendResetLinkSMS = async (phone, link) => {
                         'Authorization': `Basic ${authStr}`,
                         'Content-Type': 'application/x-www-form-urlencoded'
                     },
-                    timeout: 5000
+                    timeout: 8000
                 }
             );
             console.log(`Twilio Response Status:`, response.status);
-            return;
+            if (response.status >= 200 && response.status < 300) {
+                return { sent: true, provider: 'twilio', error: null };
+            }
+            lastError = `Twilio: HTTP ${response.status}`;
         } catch (err) {
-            console.error("Twilio sending failed:", err.response?.data || err.message);
+            const twMsg = err.response?.data?.message || err.message;
+            console.error("Twilio sending failed:", twMsg);
+            lastError = `Twilio: ${twMsg}`;
         }
     }
 
-    // Fallback: If no gateway configured, log to console
-    console.log(`\n======================================================`);
-    console.log(`⚠️ NO SMS GATEWAY CONFIGURED IN SERVER ENVIRONMENT.`);
-    console.log(`To send real SMS messages, configure Fast2SMS or Twilio credentials in your server .env.`);
-    console.log(`SMS Recipient: ${formattedPhone}`);
-    console.log(`SMS Message: ${message}`);
-    console.log(`======================================================\n`);
+    console.log(`[SMS NOT DELIVERED] Recipient: ${formattedPhone} | Reason: ${lastError || 'No SMS gateway configured'}`);
+    return { sent: false, provider: null, error: lastError || 'No SMS gateway configured.' };
 };
 
 // Endpoint to generate and send password reset link via SMS
@@ -2597,24 +2603,30 @@ app.post('/api/auth/forgot-password-phone', async (req, res) => {
         // 2. Generate password reset link
         const resetLink = await admin.auth().generatePasswordResetLink(shadowEmail);
 
-        // 3. Send SMS containing the link
-        await sendResetLinkSMS(cleanPhone, resetLink);
+        // 3. Send SMS containing the link and check ACTUAL delivery result
+        const smsResult = await sendResetLinkSMS(cleanPhone, resetLink);
 
-        // Only expose reset link in non-production local dev when no real SMS gateway is configured
-        const hasRealSMS = (process.env.FAST2SMS_API_KEY && !process.env.FAST2SMS_API_KEY.includes('YOUR_')) ||
-            (process.env.TWILIO_ACCOUNT_SID && !process.env.TWILIO_ACCOUNT_SID.includes('YOUR_') &&
-             process.env.TWILIO_AUTH_TOKEN && !process.env.TWILIO_AUTH_TOKEN.includes('YOUR_') &&
-             process.env.TWILIO_PHONE_NUMBER && !process.env.TWILIO_PHONE_NUMBER.includes('YOUR_'));
-        const devLink = (process.env.NODE_ENV !== 'production' && !hasRealSMS) ? resetLink : null;
-
-        if (process.env.NODE_ENV === 'production' && !hasRealSMS) {
-            return res.status(503).json({ error: "SMS reset service is not configured. Please use email reset or contact support." });
+        if (smsResult.sent) {
+            return res.json({
+                success: true,
+                provider: smsResult.provider,
+                message: "Reset link sent via SMS."
+            });
         }
 
-        return res.json({
-            success: true,
-            message: "Reset link sent via SMS.",
-            ...(devLink ? { devLink } : {})
+        // SMS failed or not configured — NEVER pretend it succeeded!
+        if (process.env.NODE_ENV !== 'production') {
+            return res.json({
+                success: false,
+                smsFailed: true,
+                error: smsResult.error,
+                message: "SMS delivery failed in local mode. Use the direct reset link below to continue testing.",
+                devLink: resetLink
+            });
+        }
+
+        return res.status(502).json({
+            error: "Could not deliver the SMS reset link right now. Please try again later or ask the admin to reset your password."
         });
     } catch (err) {
         console.error("Forgot password phone error:", err);

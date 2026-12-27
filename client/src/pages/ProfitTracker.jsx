@@ -1065,7 +1065,7 @@ const FinancialTracker = () => {
                     <div className="lg:col-span-5 space-y-6">
                         {/* Net Profit Hero Card */}
                         <div className={`rounded-[2.25rem] p-7 text-white relative overflow-hidden shadow-xl ${
-                            metrics.isProfit ? 'bg-gradient-to-br from-emerald-600 to-teal-700' : 'bg-gradient-to-br from-red-600 to-rose-700'
+                            metrics.isProfit ? 'bg-gradient-to-br from-emerald-600 to-teal-700 hover-lift' : 'bg-gradient-to-br from-red-600 to-rose-700 hover-lift'
                         }`}>
                             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-white/80">
                                 Estimated Net {metrics.isProfit ? 'Profit' : 'Loss'}

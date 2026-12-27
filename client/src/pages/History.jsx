@@ -320,7 +320,7 @@ const History = () => {
                     { label: 'Issues Found', value: stats.issues, cls: 'text-amber-600' },
                     { label: 'High Severity', value: stats.high, cls: 'text-red-600' },
                 ].map(k => (
-                    <div key={k.label} className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+                    <div key={k.label} className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm hover-lift animate-fade-up">
                         <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{k.label}</p>
                         <p className={`text-2xl font-black mt-1 ${k.cls}`}>{k.value}</p>
                     </div>

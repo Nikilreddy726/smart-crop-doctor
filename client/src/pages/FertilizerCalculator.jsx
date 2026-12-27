@@ -519,7 +519,7 @@ const FertilizerCalculator = () => {
                             key="organic"
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-[2.25rem] p-7 text-white shadow-xl space-y-6"
+                            className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-[2.25rem] p-7 text-white shadow-xl hover-lift space-y-6"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
@@ -568,7 +568,7 @@ const FertilizerCalculator = () => {
                                 key={mode}
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                className="bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 rounded-[2.25rem] p-7 text-white shadow-xl space-y-5"
+                                className="bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 rounded-[2.25rem] p-7 text-white shadow-xl hover-lift space-y-5"
                             >
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <div>

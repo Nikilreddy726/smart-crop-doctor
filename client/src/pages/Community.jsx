@@ -686,7 +686,7 @@ const Community = () => {
                                         initial={{ opacity: 0, y: 16 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ delay: Math.min(idx * 0.03, 0.25) }}
-                                        className="bg-white rounded-3xl border border-slate-100 shadow-md hover:shadow-xl transition-all overflow-hidden"
+                                        className="bg-white rounded-3xl border border-slate-100 shadow-md hover:shadow-xl hover-lift transition-all overflow-hidden"
                                     >
                                         <div className={`h-1 ${post.solved ? 'bg-emerald-500' : cfg.badge} w-full`} />
 

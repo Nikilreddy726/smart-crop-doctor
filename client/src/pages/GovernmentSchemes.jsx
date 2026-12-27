@@ -581,7 +581,7 @@ const GovernmentSchemes = () => {
                                 initial={{ opacity: 0, y: 12 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: Math.min(idx * 0.03, 0.25) }}
-                                className={`group bg-white rounded-[2rem] p-6 sm:p-8 flex flex-col justify-between border shadow-sm hover:shadow-xl transition-all ${
+                                className={`group bg-white rounded-[2rem] p-6 sm:p-8 flex flex-col justify-between border shadow-sm hover:shadow-xl hover-lift animate-fade-up transition-all ${
                                     isBestMatch ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-slate-200 hover:border-emerald-300'
                                 }`}
                             >

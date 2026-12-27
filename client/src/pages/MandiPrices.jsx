@@ -906,7 +906,7 @@ const MandiPrices = () => {
                         { label: `Lowest Rate (${summaryStats.unitLabel})`, value: formatRupee(summaryStats.lowest, summaryStats.displayUnitMode), sub: 'lowest modal price', cls: 'text-amber-600' },
                         { label: `Average Modal (${summaryStats.unitLabel})`, value: formatRupee(summaryStats.avg, summaryStats.displayUnitMode), sub: 'across selection', cls: 'text-sky-600' },
                     ].map(card => (
-                        <div key={card.label} className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm">
+                        <div key={card.label} className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm hover-lift animate-fade-up">
                             <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{card.label}</p>
                             <p className={`text-2xl font-black mt-1 tracking-tight ${card.cls}`}>{card.value}</p>
                             <p className="text-[11px] font-bold text-slate-400 mt-0.5">{card.sub}</p>

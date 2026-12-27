@@ -466,7 +466,7 @@ const AgriShops = () => {
             <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 rounded-[2.5rem] p-8 md:p-14 text-white overflow-hidden relative shadow-xl"
+                className="bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 rounded-[2.5rem] p-8 md:p-14 text-white overflow-hidden relative shadow-xl hover-lift animate-fade-up"
             >
                 <div className="absolute -right-12 -top-12 w-72 h-72 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
                 <div className="relative z-10 max-w-3xl space-y-6">

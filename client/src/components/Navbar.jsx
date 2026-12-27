@@ -15,6 +15,25 @@ const Navbar = () => {
     const { setLang, t, lang } = useLanguage();
     const { user, logout } = useAuth();
 
+    const smoothScrollToTop = (duration = 900) => {
+        const startY = window.scrollY || document.documentElement.scrollTop || 0;
+        if (startY <= 0) return;
+        const startTime = performance.now();
+        const easeInOutCubic = (t) =>
+            t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        const step = (now) => {
+            const elapsed = now - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const nextY = startY * (1 - easeInOutCubic(progress));
+            window.scrollTo(0, nextY);
+            if (progress < 1) {
+                requestAnimationFrame(step);
+            }
+        };
+        requestAnimationFrame(step);
+    };
+
     const handleLogout = async () => {
         try {
             navigate('/');
@@ -89,7 +108,19 @@ const Navbar = () => {
             <div className="max-w-[1440px] mx-auto px-3 sm:px-5">
                 <div className="flex justify-between items-center gap-2 min-h-16">
                     {/* Logo with Animation — goes to Detect page when logged in, Home when logged out */}
-                    <Link to={user ? '/detect' : '/'} className="flex items-center gap-2.5 group shrink-0">
+                    <Link
+                        to={user ? '/detect' : '/'}
+                        onClick={(e) => {
+                            const target = user ? '/detect' : '/';
+                            if (location.pathname === target) {
+                                e.preventDefault();
+                                smoothScrollToTop(1000);
+                            } else {
+                                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+                            }
+                        }}
+                        className="flex items-center gap-2.5 group shrink-0"
+                    >
                         <motion.div
                             className="w-10 h-10 bg-green-500 rounded-xl flex items-center justify-center shadow-lg shadow-green-200 shrink-0"
                             initial={{ scale: 0.8, opacity: 0 }}
@@ -114,44 +145,76 @@ const Navbar = () => {
                     <div className={`${!showNavLinks ? 'flex' : 'hidden lg:flex'} items-center min-w-0 ${showNavLinks ? 'flex-1 justify-between gap-2 xl:gap-4' : 'space-x-1'}`}>
                         {showNavLinks && (
                             <div className="flex-1 flex items-center justify-evenly min-w-0 px-1 xl:px-3 gap-0.5 xl:gap-1">
-                                {navLinks.map((link) => (
-                                    <Link key={link.path} to={link.path} className="shrink">
-                                        <motion.div
-                                            className={`relative flex flex-col items-center px-2 xl:px-3 py-2 rounded-xl transition-all duration-200 group ${location.pathname === link.path
-                                                ? 'text-green-600 bg-green-50'
-                                                : 'text-slate-600 hover:text-green-600 hover:bg-green-50/50'
-                                                }`}
-                                            whileHover={{ y: -3 }}
-                                            whileTap={{ scale: 0.95 }}
+                                {navLinks.map((link, idx) => {
+                                    const active = location.pathname === link.path;
+                                    return (
+                                        <Link
+                                            key={link.path}
+                                            to={link.path}
+                                            onClick={() => window.scrollTo({ top: 0, left: 0, behavior: active ? 'smooth' : 'instant' })}
+                                            className="shrink"
                                         >
-                                            <span translate="no" className="notranslate text-lg xl:text-xl leading-none mb-1 shrink-0 select-none group-hover:scale-125 transition-transform duration-200">
-                                                {link.icon}
-                                            </span>
-                                            <span className="text-[8.5px] xl:text-[9px] font-black uppercase tracking-wide text-center leading-tight max-w-[88px]">
-                                                {link.name}
-                                            </span>
-                                            {location.pathname === link.path && (
-                                                <motion.div
-                                                    layoutId="nav-underline"
-                                                    className="absolute bottom-0 left-2 right-2 h-0.5 bg-green-500 rounded-full"
-                                                />
-                                            )}
-                                        </motion.div>
-                                    </Link>
-                                ))}
+                                            <motion.div
+                                                initial={{ opacity: 0, y: -8 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                transition={{ duration: 0.28, delay: idx * 0.03, ease: [0.22, 1, 0.36, 1] }}
+                                                className={`relative flex flex-col items-center px-2 xl:px-3 py-2 rounded-xl transition-colors duration-200 group ${active
+                                                    ? 'text-green-600'
+                                                    : 'text-slate-600 hover:text-green-600'
+                                                    }`}
+                                                whileHover={{ y: -4, scale: 1.04 }}
+                                                whileTap={{ scale: 0.93 }}
+                                            >
+                                                {active && (
+                                                    <motion.div
+                                                        layoutId="nav-active-pill"
+                                                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                        className="absolute inset-0 bg-green-50 border border-green-100 rounded-xl -z-10 shadow-sm"
+                                                    />
+                                                )}
+                                                <motion.span
+                                                    translate="no"
+                                                    whileHover={{ rotate: [0, -12, 12, 0], scale: 1.25 }}
+                                                    transition={{ duration: 0.35 }}
+                                                    className="notranslate text-lg xl:text-xl leading-none mb-1 shrink-0 select-none"
+                                                >
+                                                    {link.icon}
+                                                </motion.span>
+                                                <span className="text-[8.5px] xl:text-[9px] font-black uppercase tracking-wide text-center leading-tight max-w-[88px]">
+                                                    {link.name}
+                                                </span>
+                                                {active && (
+                                                    <motion.div
+                                                        layoutId="nav-underline"
+                                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                                        className="absolute bottom-0 left-2 right-2 h-0.5 bg-green-500 rounded-full"
+                                                    />
+                                                )}
+                                            </motion.div>
+                                        </Link>
+                                    );
+                                })}
                             </div>
                         )}
 
                         <div className="flex items-center shrink-0">
                         {/* Language Selector */}
                         <div ref={langMenuRef} className={`relative notranslate shrink-0 ${showNavLinks ? 'ml-2 pl-2 border-l border-slate-200' : ''}`} translate="no">
-                            <button
+                            <motion.button
+                                whileHover={{ scale: 1.06 }}
+                                whileTap={{ scale: 0.92 }}
                                 onClick={() => setShowLanguage(!showLanguage)}
-                                className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-slate-100 transition-all text-slate-500 hover:text-green-600 focus:outline-none"
+                                className="flex items-center gap-1.5 p-2 rounded-xl hover:bg-slate-100 transition-colors text-slate-500 hover:text-green-600 focus:outline-none cursor-pointer"
                             >
-                                <Globe size={18} />
+                                <motion.span
+                                    animate={{ rotate: showLanguage ? 180 : 0 }}
+                                    transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+                                    className="inline-flex"
+                                >
+                                    <Globe size={18} />
+                                </motion.span>
                                 <span className="text-[10px] font-black uppercase bg-transparent">{lang}</span>
-                            </button>
+                            </motion.button>
 
                             <AnimatePresence>
                                 {showLanguage && (
@@ -184,6 +247,7 @@ const Navbar = () => {
                                 {isAdmin && (
                                     <Link
                                         to="/admin"
+                                        onClick={() => window.scrollTo({ top: 0, left: 0, behavior: location.pathname === '/admin' ? 'smooth' : 'instant' })}
                                         title="Admin Control Panel"
                                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider transition-all shrink-0 border ${
                                             location.pathname === '/admin'
@@ -200,12 +264,14 @@ const Navbar = () => {
                                     </span>
                                     <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{isAdmin ? (user.displayName || 'Nikil Reddy') : (user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer'))}</span>
                                 </div>
-                                <button
+                                <motion.button
+                                    whileHover={{ scale: 1.05, y: -1 }}
+                                    whileTap={{ scale: 0.93 }}
                                     onClick={handleLogout}
-                                    className="bg-slate-900 text-white px-3.5 xl:px-4 py-2 rounded-xl hover:bg-red-600 transition-all font-bold text-[10px] uppercase tracking-wider shadow-lg shadow-slate-200 whitespace-nowrap shrink-0"
+                                    className="bg-slate-900 text-white px-3.5 xl:px-4 py-2 rounded-xl hover:bg-red-600 transition-colors font-bold text-[10px] uppercase tracking-wider shadow-lg shadow-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
                                 >
                                     {t('logout')}
-                                </button>
+                                </motion.button>
                             </div>
                         ) : (
                             <Link
@@ -244,7 +310,10 @@ const Navbar = () => {
                                 <Link
                                     key={link.path}
                                     to={link.path}
-                                    onClick={() => setIsOpen(false)}
+                                    onClick={() => {
+                                        setIsOpen(false);
+                                        window.scrollTo({ top: 0, left: 0, behavior: location.pathname === link.path ? 'smooth' : 'instant' });
+                                    }}
                                     className={`flex items-center gap-4 p-4 rounded-2xl font-bold transition-all ${location.pathname === link.path
                                         ? 'bg-green-50 text-green-600'
                                         : 'hover:bg-slate-50 text-slate-500'

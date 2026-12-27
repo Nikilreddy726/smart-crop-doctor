@@ -21,6 +21,7 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
+import AnimatedCounter from '../components/AnimatedCounter';
 import {
     getHistory, getWeather, getWeatherForecast, getOutbreaks,
     getMandiPrices, cleanLocationName, normalizeConfidencePct
@@ -421,7 +422,7 @@ const Dashboard = () => {
                 {[
                     {
                         label: t('overallHealth'),
-                        value: stats.totalScans > 0 ? `${stats.healthPercentage}%` : t('noData'),
+                        value: stats.totalScans > 0 ? <AnimatedCounter value={stats.healthPercentage} suffix="%" /> : t('noData'),
                         sub: stats.totalScans > 0 ? `${stats.healthyCount} ${t('healthyScans')}` : t('startScanning'),
                         icon: TrendingUp,
                         color: 'text-emerald-600',
@@ -429,7 +430,7 @@ const Dashboard = () => {
                     },
                     {
                         label: t('activeAlerts'),
-                        value: stats.diseasedCount.toString(),
+                        value: <AnimatedCounter value={stats.diseasedCount} />,
                         sub: stats.diseasedCount > 0 ? t('diseasesDetected') : t('allClear'),
                         icon: AlertCircle,
                         color: stats.diseasedCount > 0 ? 'text-red-600' : 'text-emerald-600',
@@ -437,7 +438,7 @@ const Dashboard = () => {
                     },
                     {
                         label: t('tasksCompleted'),
-                        value: `${stats.totalScans}`,
+                        value: <AnimatedCounter value={stats.totalScans} />,
                         sub: t('totalScans'),
                         icon: CheckCircle2,
                         color: 'text-sky-600',
@@ -445,7 +446,7 @@ const Dashboard = () => {
                     },
                     {
                         label: 'Saved Profit Net',
-                        value: farmSummary.cyclesCount > 0 ? formatINR(farmSummary.totalNet) : '—',
+                        value: farmSummary.cyclesCount > 0 ? <AnimatedCounter value={farmSummary.totalNet} prefix="₹" formatIndian /> : '—',
                         sub: `${farmSummary.cyclesCount} crop cycle${farmSummary.cyclesCount === 1 ? '' : 's'}`,
                         icon: DollarSign,
                         color: farmSummary.totalNet >= 0 ? 'text-indigo-600' : 'text-red-600',
@@ -459,10 +460,18 @@ const Dashboard = () => {
                         color: 'text-amber-600',
                         bg: 'bg-amber-50',
                     },
-                ].map(stat => {
+                ].map((stat, idx) => {
                     const StatIcon = stat.icon;
                     return (
-                        <div key={stat.label} className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm space-y-3">
+                        <motion.div
+                            key={stat.label}
+                            initial={{ opacity: 0, y: 16 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.38, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                            whileHover={{ y: -5, transition: { type: 'spring', stiffness: 320, damping: 20 } }}
+                            whileTap={{ scale: 0.98 }}
+                            className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm hover:shadow-lg transition-shadow space-y-3"
+                        >
                             <div className={`${stat.bg} ${stat.color} w-10 h-10 rounded-xl flex items-center justify-center`}>
                                 <StatIcon size={18} />
                             </div>
@@ -471,14 +480,20 @@ const Dashboard = () => {
                                 <p className="text-2xl font-black text-slate-900 mt-0.5 truncate">{stat.value}</p>
                                 <p className={`text-[11px] font-bold mt-1 truncate ${stat.color}`}>{stat.sub}</p>
                             </div>
-                        </div>
+                        </motion.div>
                     );
                 })}
             </section>
 
             {/* Weather & Scan Confidence Chart */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 bg-white p-6 sm:p-8 rounded-[2rem] border border-slate-100 shadow-sm space-y-5">
+                <motion.div
+                    initial={{ opacity: 0, y: 18 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className="lg:col-span-2 bg-white p-6 sm:p-8 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-md transition-shadow space-y-5"
+                >
                     <div className="flex justify-between items-center">
                         <h2 className="font-black text-xl text-slate-900">{t('performanceIndex')}</h2>
                         {stats.totalScans === 0 && (
@@ -501,11 +516,11 @@ const Dashboard = () => {
                             </div>
                         )}
                     </div>
-                </div>
+                </motion.div>
 
                 {/* Live Weather Card */}
-                <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-7 rounded-[2rem] shadow-xl flex flex-col justify-between relative overflow-hidden">
-                    <div className="absolute -right-6 -top-6 opacity-15 pointer-events-none">
+                <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-7 rounded-[2rem] shadow-xl hover:shadow-2xl transition-shadow flex flex-col justify-between relative overflow-hidden">
+                    <div className="absolute -right-6 -top-6 opacity-15 pointer-events-none animate-float-slow">
                         <CloudSun size={160} className="text-white" />
                     </div>
                     <div className="relative z-10 space-y-2">

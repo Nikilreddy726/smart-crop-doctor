@@ -155,8 +155,8 @@ crop/
 │   ├── public/                 # Static assets (logo, hero banner)
 │   └── src/
 │       ├── components/         # Navbar, LiveShopsMap, CustomDropdown, etc.
-│       ├── pages/              # Home, Login, Detection, Dashboard, Weather,
-│       │                       # MandiPrices, AgriShops, FinancialTracker,
+│       ├── pages/              # Home, Login, DiseaseDetection, Dashboard, Weather,
+│       │                       # MandiPrices, AgriShops, ProfitTracker,
 │       │                       # FertilizerCalculator, GovernmentSchemes,
 │       │                       # Community, History, Admin
 │       └── services/           # api.js, firebase.js, AuthContext.jsx,
@@ -164,8 +164,8 @@ crop/
 ├── server/                     # Express backend (deployed to Render)
 │   ├── data/
 │   │   └── knowledge_base.json # Verified scientific RAG KB (ICAR/TNAU/CABI/EPPO/RHS/FAO)
-│   ├── cv_engine.js            # Node CV fallback engine
-│   ├── rag.js                  # RAG lookup & same-crop alternative filtering
+│   ├── localCvFallback.js      # Node CV fallback engine
+│   ├── knowledgeBaseSearch.js  # RAG lookup & same-crop alternative filtering
 │   ├── seed_community.js       # Optional community post seeder
 │   ├── index.js                # Main Express API server
 │   └── package.json
@@ -189,7 +189,7 @@ crop/
 | Component | Current Status |
 |---|---|
 | Crop-first identification & `Unknown Crop` handling | **Implemented** |
-| Same-crop alternative filtering (`server/rag.js`) | **Implemented** |
+| Same-crop alternative filtering (`server/knowledgeBaseSearch.js`) | **Implemented** |
 | Verified Scientific RAG KB with real clickable URLs | **Implemented** |
 | Chemical recommendation withholding when uncertain | **Implemented** |
 | Gemini Vision AI (`gemini-3.5-flash-lite`) + multi-image context | **Implemented** (requires `GEMINI_API_KEY`) |

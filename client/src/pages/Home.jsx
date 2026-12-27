@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, ChevronRight, Star, Leaf, Users, CloudSun, CheckCircle, TrendingUp, DollarSign, Beaker, Store, Landmark, Globe } from 'lucide-react';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
+import AnimatedCounter from '../components/AnimatedCounter';
 
 const SUPPORTED_LANGS = [
     { code: 'en', label: 'English' },
@@ -98,7 +99,10 @@ const Home = () => {
     return (
         <div className="space-y-24 pb-20">
             {/* 1. HERO SECTION */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center min-h-[75vh] pt-6 px-4">
+            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-12 items-center min-h-[75vh] pt-6 px-4 overflow-hidden">
+                {/* Ambient Breathing Emerald Glow */}
+                <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-emerald-200/35 blur-3xl animate-glow-breathe -z-10" />
+                <div className="pointer-events-none absolute top-16 -right-16 w-80 h-80 rounded-full bg-green-200/30 blur-3xl animate-glow-breathe -z-10" style={{ animationDelay: '2s' }} />
                 {/* Left Content */}
                 <div className="lg:col-span-7 space-y-8 text-left">
                     <motion.div
@@ -172,20 +176,25 @@ const Home = () => {
                         ))}
                     </div>
 
-                    {/* Honest product metrics */}
-                    <div className="flex flex-wrap items-center gap-6 pt-4 border-t border-slate-200/60 max-w-lg">
+                    {/* Honest product metrics with animated counters */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.25 }}
+                        className="flex flex-wrap items-center gap-6 pt-4 border-t border-slate-200/60 max-w-lg"
+                    >
                         <div className="space-y-1">
-                            <p className="text-xl font-black text-slate-800">1,000+</p>
+                            <p className="text-xl font-black text-slate-800"><AnimatedCounter value={1000} suffix="+" formatIndian /></p>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Live Mandis</p>
                         </div>
                         <div className="w-px h-8 bg-slate-200"></div>
                         <div className="space-y-1">
-                            <p className="text-xl font-black text-slate-800">24</p>
+                            <p className="text-xl font-black text-slate-800"><AnimatedCounter value={24} /></p>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Govt Schemes</p>
                         </div>
                         <div className="w-px h-8 bg-slate-200"></div>
                         <div className="space-y-1">
-                            <p className="text-xl font-black text-slate-800">6</p>
+                            <p className="text-xl font-black text-slate-800"><AnimatedCounter value={6} /></p>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Languages</p>
                         </div>
                         <div className="w-px h-8 bg-slate-200"></div>
@@ -193,7 +202,7 @@ const Home = () => {
                             <p className="text-xl font-black text-emerald-600">Free</p>
                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">For Farmers</p>
                         </div>
-                    </div>
+                    </motion.div>
                 </div>
 
                 {/* Right Interactive Image Mockup */}
@@ -201,11 +210,28 @@ const Home = () => {
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     transition={{ delay: 0.2 }}
-                    className="lg:col-span-5 flex justify-center lg:justify-end"
+                    className="lg:col-span-5 flex justify-center lg:justify-end relative"
                 >
+                    {/* Floating Ambient Status Chips */}
+                    <motion.div
+                        animate={{ y: [0, -8, 0] }}
+                        transition={{ repeat: Infinity, duration: 4.5, ease: "easeInOut" }}
+                        className="hidden sm:flex items-center gap-1.5 absolute -left-2 top-12 z-20 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-lg border border-emerald-100 text-[10px] font-black text-emerald-700"
+                    >
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        Live Agmarknet
+                    </motion.div>
+                    <motion.div
+                        animate={{ y: [0, 8, 0] }}
+                        transition={{ repeat: Infinity, duration: 5.2, ease: "easeInOut", delay: 0.6 }}
+                        className="hidden sm:flex items-center gap-1.5 absolute -right-2 bottom-20 z-20 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-lg border border-sky-100 text-[10px] font-black text-sky-700"
+                    >
+                        <CheckCircle size={12} className="text-sky-500" />
+                        RAG Verified
+                    </motion.div>
                     <div
                         onClick={handleCTAClick}
-                        className="relative w-full max-w-[380px] aspect-[4/5] bg-gradient-to-tr from-slate-900 via-slate-850 to-slate-900 rounded-[2.5rem] p-4 shadow-2xl border-4 border-slate-800 hover:scale-[1.02] cursor-pointer transition-transform group overflow-hidden"
+                        className="relative w-full max-w-[380px] aspect-[4/5] bg-gradient-to-tr from-slate-900 via-slate-850 to-slate-900 rounded-[2.5rem] p-4 shadow-2xl border-4 border-slate-800 hover:scale-[1.02] cursor-pointer transition-transform group overflow-hidden animate-float-slow"
                     >
                         {/* Camera Interface Mockup */}
                         <div className="w-full h-full rounded-[2rem] bg-slate-900 border border-slate-850 overflow-hidden relative flex flex-col justify-between">
@@ -276,8 +302,11 @@ const Home = () => {
                     {features.map((feat, idx) => (
                         <motion.div
                             key={idx}
+                            initial={{ opacity: 0, y: 22 }}
+                            whileInView={{ opacity: 1, y: 0 }}
+                            viewport={{ once: true, amount: 0.2 }}
                             whileHover={{ y: -8 }}
-                            transition={{ type: "spring", stiffness: 300, damping: 20 }}
+                            transition={{ type: "spring", stiffness: 260, damping: 22, delay: idx * 0.04 }}
                             onClick={() => handleFeatureClick(feat.path)}
                             className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-md hover:shadow-xl cursor-pointer hover:border-emerald-200 transition-all flex flex-col justify-between h-[250px] relative group overflow-hidden"
                         >
@@ -351,11 +380,22 @@ const Home = () => {
                             desc: t("expertTreatmentDesc") || "Receive AI-generated treatment plans validated by agricultural scientists."
                         }
                     ].map((step, idx) => (
-                        <div key={idx} className="space-y-6 flex flex-col items-center">
+                        <motion.div
+                            key={idx}
+                            initial={{ opacity: 0, y: 24 }}
+                            whileInView={{ opacity: 1, y: 0 }}
+                            viewport={{ once: true, amount: 0.2 }}
+                            transition={{ duration: 0.45, delay: idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                            className="space-y-6 flex flex-col items-center"
+                        >
                             {/* Number circle */}
-                            <div className="w-16 h-16 rounded-full bg-white border border-[#e8f5e9] flex items-center justify-center text-[#2e7d32] text-2xl font-black shadow-md">
+                            <motion.div
+                                whileHover={{ scale: 1.12, rotate: 6 }}
+                                transition={{ type: "spring", stiffness: 300, damping: 18 }}
+                                className="w-16 h-16 rounded-full bg-white border border-[#e8f5e9] flex items-center justify-center text-[#2e7d32] text-2xl font-black shadow-md"
+                            >
                                 {step.num}
-                            </div>
+                            </motion.div>
                             
                             {/* Title with emoji */}
                             <h3 className="text-lg font-black text-[#1b5e20] flex items-center justify-center gap-2">
@@ -367,7 +407,7 @@ const Home = () => {
                             <p className="text-slate-500 text-xs font-semibold leading-relaxed max-w-[240px]">
                                 {step.desc}
                             </p>
-                        </div>
+                        </motion.div>
                     ))}
                 </div>
             </div>

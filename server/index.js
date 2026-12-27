@@ -1219,8 +1219,8 @@ Confidence and probability must be realistic numbers between 0 and 1.`;
 }
 
 // AI Detection Pipeline: Tier-1 Gemini Vision (optional) -> Tier-2 Python CV v3 -> Tier-3 Node CV v3 fallback
-const { analyzeCropImage } = require('./cv_engine');
-const { lookupDiseaseKB, filterSameCropAlternatives } = require('./rag');
+const { analyzeCropImage } = require('./localCvFallback');
+const { lookupDiseaseKB, filterSameCropAlternatives } = require('./knowledgeBaseSearch');
 const localDetectionFeedback = [];
 const upload = multer({
     storage: multer.memoryStorage(),

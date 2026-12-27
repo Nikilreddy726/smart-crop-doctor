@@ -4,14 +4,14 @@ import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import Detection from './pages/Detection';
+import DiseaseDetection from './pages/DiseaseDetection';
 import Weather from './pages/Weather';
 import History from './pages/History';
 import MandiPrices from './pages/MandiPrices';
 import GovernmentSchemes from './pages/GovernmentSchemes';
 import Community from './pages/Community';
 import FertilizerCalculator from './pages/FertilizerCalculator';
-import FinancialTracker from './pages/FinancialTracker';
+import ProfitTracker from './pages/ProfitTracker';
 import AgriShops from './pages/AgriShops';
 import Admin from './pages/Admin';
 import { LanguageProvider } from './services/LanguageContext';
@@ -52,14 +52,14 @@ function App() {
                 }
               >
                 <Route path="/dashboard" element={<Dashboard />} />
-                <Route path="/detect" element={<Detection />} />
+                <Route path="/detect" element={<DiseaseDetection />} />
                 <Route path="/weather" element={<Weather />} />
                 <Route path="/history" element={<History />} />
                 <Route path="/mandi" element={<MandiPrices />} />
                 <Route path="/schemes" element={<GovernmentSchemes />} />
                 <Route path="/community" element={<Community />} />
                 <Route path="/fertilizer" element={<FertilizerCalculator />} />
-                <Route path="/profit" element={<FinancialTracker />} />
+                <Route path="/profit" element={<ProfitTracker />} />
                 <Route path="/shops" element={<AgriShops />} />
                 <Route path="/admin" element={<Admin />} />
               </Route>

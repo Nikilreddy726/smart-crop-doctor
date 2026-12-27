@@ -758,76 +758,109 @@ const Weather = () => {
                 <>
                     {/* Hero Card + 7-Day Real Forecast */}
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <div className="lg:col-span-2 bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 p-7 sm:p-10 rounded-[2.5rem] text-white shadow-xl relative overflow-hidden">
-                            <div className="absolute -right-8 -top-8 opacity-10 pointer-events-none">
+                        <div className="lg:col-span-2 bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 p-7 sm:p-9 rounded-[2.5rem] text-white shadow-xl relative overflow-hidden flex flex-col justify-between gap-6">
+                            <div className="absolute -right-8 -top-8 opacity-10 pointer-events-none animate-float-slow">
                                 <WeatherIcon type={currentMetrics.icon} size={220} className="text-white" />
                             </div>
-                            <div className="relative z-10 flex flex-col md:flex-row justify-between gap-8">
-                                <div className="space-y-3">
-                                    <p className="text-sm font-bold text-emerald-100 flex items-center gap-2">
+                            <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+                                <div className="space-y-3 min-w-0 flex-1">
+                                    <p className="text-sm font-bold text-emerald-100 flex flex-wrap items-center gap-2">
                                         <span>{t('today')}, {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
                                         {lastChecked && (
-                                            <span className="text-[10px] bg-white/15 px-2.5 py-0.5 rounded-full font-black uppercase">
-                                                Updated {formatClockTime(lastChecked)}
+                                            <span className="text-[10px] bg-white/15 px-2.5 py-0.5 rounded-full font-black uppercase whitespace-nowrap">
+                                                Updated <span translate="no" className="notranslate">{formatClockTime(lastChecked)}</span>
                                             </span>
                                         )}
                                     </p>
-                                    <div className="flex items-end gap-4">
-                                        <h2 className="text-6xl sm:text-8xl font-black tracking-tighter leading-none text-white">
+                                    <div className="flex flex-wrap items-end gap-x-4 gap-y-2 min-w-0">
+                                        <h2 translate="no" className="notranslate text-6xl sm:text-7xl font-black tracking-tighter leading-none text-white shrink-0">
                                             {currentMetrics.temp ?? '--'}°C
                                         </h2>
-                                        <div className="pb-2">
-                                            <p className="text-xl font-black text-white">{currentMetrics.condition}</p>
+                                        <div className="pb-1 min-w-0">
+                                            <p className="text-lg sm:text-xl font-black text-white leading-snug">{currentMetrics.condition}</p>
                                             <p className="text-xs font-bold text-emerald-100">
-                                                Feels like {currentMetrics.feelsLike ?? '--'}°C · Rain {currentMetrics.rainProb ?? 0}%
+                                                Feels like <span translate="no" className="notranslate">{currentMetrics.feelsLike ?? '--'}°C</span> · Rain <span translate="no" className="notranslate">{currentMetrics.rainProb ?? 0}%</span>
                                             </p>
                                         </div>
                                     </div>
                                     {bestSprayWindow && (
-                                        <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-2 rounded-2xl text-xs font-bold mt-2">
+                                        <div className="inline-flex items-center gap-2 bg-white/15 backdrop-blur-sm border border-white/20 px-4 py-2 rounded-2xl text-xs font-bold mt-2 max-w-full">
                                             <Clock size={14} className="text-emerald-200 shrink-0" />
                                             {bestSprayWindow.ok ? (
-                                                <span>
-                                                    Best spray window: <strong>{bestSprayWindow.time}</strong> ({bestSprayWindow.windKmh} km/h wind · {bestSprayWindow.rainProb}% rain)
+                                                <span className="leading-snug">
+                                                    Best spray window: <strong translate="no" className="notranslate">{bestSprayWindow.time}</strong> (<span translate="no" className="notranslate">{bestSprayWindow.windKmh} km/h</span> wind · <span translate="no" className="notranslate">{bestSprayWindow.rainProb}%</span> rain)
                                                 </span>
                                             ) : (
-                                                <span>{bestSprayWindow.text}</span>
+                                                <span className="leading-snug">{bestSprayWindow.text}</span>
                                             )}
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-4 bg-white/10 backdrop-blur-md p-5 rounded-3xl border border-white/15 min-w-[230px]">
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Humidity</p>
-                                        <p className="text-2xl font-black flex items-center gap-1.5 mt-0.5">
-                                            <Droplets size={18} /> {currentMetrics.humidity ?? '--'}%
+                                <div className="grid grid-cols-2 gap-4 bg-white/10 backdrop-blur-md p-5 rounded-3xl border border-white/15 w-full xl:w-[270px] shrink-0">
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200 truncate">Humidity</p>
+                                        <p translate="no" className="notranslate text-xl sm:text-2xl font-black flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
+                                            <Droplets size={18} className="shrink-0" /> {currentMetrics.humidity ?? '--'}%
                                         </p>
                                     </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Wind</p>
-                                        <p className="text-2xl font-black flex items-center gap-1.5 mt-0.5">
-                                            <Wind size={18} /> {currentMetrics.windKmh ?? '--'} <span className="text-xs font-bold">km/h</span>
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200 truncate">Wind</p>
+                                        <p translate="no" className="notranslate text-xl sm:text-2xl font-black flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
+                                            <Wind size={18} className="shrink-0" /> {currentMetrics.windKmh ?? '--'} <span className="text-xs font-bold">km/h</span>
                                         </p>
                                     </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Sunrise</p>
-                                        <p className="text-sm font-black flex items-center gap-1.5 mt-1">
-                                            <Sunrise size={15} /> {formatClockTime(currentMetrics.sunrise)}
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200 truncate">Sunrise</p>
+                                        <p translate="no" className="notranslate text-sm font-black flex items-center gap-1.5 mt-1 whitespace-nowrap">
+                                            <Sunrise size={15} className="shrink-0" /> {formatClockTime(currentMetrics.sunrise)}
                                         </p>
                                     </div>
-                                    <div>
-                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200">Sunset</p>
-                                        <p className="text-sm font-black flex items-center gap-1.5 mt-1">
-                                            <Sunset size={15} /> {formatClockTime(currentMetrics.sunset)}
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-200 truncate">Sunset</p>
+                                        <p translate="no" className="notranslate text-sm font-black flex items-center gap-1.5 mt-1 whitespace-nowrap">
+                                            <Sunset size={15} className="shrink-0" /> {formatClockTime(currentMetrics.sunset)}
                                         </p>
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Real Next-6-Hours Forecast Strip (fills bottom half cleanly) */}
+                            {Array.isArray(forecast?.hourly) && forecast.hourly.length > 0 && (
+                                <div className="relative z-10 pt-5 border-t border-white/15 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-100">
+                                            Next 6 Hours
+                                        </p>
+                                        <span className="text-[10px] font-bold text-emerald-200/90">
+                                            Hourly Temp · Rain Chance
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                                        {forecast.hourly.slice(0, 6).map((hr, idx) => (
+                                            <div
+                                                key={hr.time || idx}
+                                                className="bg-white/10 hover:bg-white/20 transition-colors backdrop-blur-sm border border-white/15 rounded-2xl p-3 flex flex-col items-center justify-between gap-1.5 text-center"
+                                            >
+                                                <span translate="no" className="notranslate text-[10px] font-black text-emerald-100 uppercase whitespace-nowrap">
+                                                    {idx === 0 ? 'Now' : formatHourLabel(hr.time)}
+                                                </span>
+                                                <WeatherIcon type={hr.icon || currentMetrics.icon} size={20} className="text-white" />
+                                                <span translate="no" className="notranslate text-base font-black text-white leading-none">
+                                                    {hr.temp ?? '--'}°C
+                                                </span>
+                                                <span translate="no" className="notranslate text-[10px] font-bold text-sky-200 flex items-center gap-0.5 whitespace-nowrap">
+                                                    <Droplets size={10} /> {hr.rainProb ?? 0}%
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Real 7-Day Forecast */}
-                        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm space-y-4">
+                        <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm hover-lift space-y-4">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-lg font-black text-slate-900">7-Day Forecast</h3>
                                 <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
@@ -911,7 +944,7 @@ const Weather = () => {
                             )}
                         </div>
 
-                        <div className="bg-slate-900 text-white rounded-[2.5rem] p-6 md:p-7 shadow-xl space-y-5">
+                        <div className="bg-slate-900 text-white rounded-[2.5rem] p-6 md:p-7 shadow-xl hover-lift space-y-5">
                             <div className="flex items-start justify-between gap-3">
                                 <div>
                                     <h3 className="text-xl font-black text-white">Spraying Windows</h3>

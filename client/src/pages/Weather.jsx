@@ -273,15 +273,28 @@ const Weather = () => {
             console.error('Cache load failed', e);
         }
 
-        // Fetch fresh real forecast on visit
+        // Fetch fresh real forecast on visit (prefer exact high-accuracy GPS first, graceful fallback)
         const timer = setTimeout(() => {
             if (cachedLoc?.isManual && Number.isFinite(cachedLoc.lat) && Number.isFinite(cachedLoc.lon)) {
                 fetchAllWeather(cachedLoc.lat, cachedLoc.lon, cachedLoc, false);
             } else if (navigator.geolocation) {
+                const onSuccess = (pos) => fetchAllWeather(pos.coords.latitude, pos.coords.longitude, null, false);
                 navigator.geolocation.getCurrentPosition(
-                    (pos) => fetchAllWeather(pos.coords.latitude, pos.coords.longitude, null, false),
-                    () => fetchAllWeather(cachedLoc?.lat, cachedLoc?.lon, null, false),
-                    { timeout: 10000, enableHighAccuracy: false, maximumAge: 60000 }
+                    onSuccess,
+                    (err) => {
+                        if (err?.code === 1) {
+                            showStatus('Location permission denied. Allow location access or search your city above.', 'error');
+                            fetchAllWeather(cachedLoc?.lat, cachedLoc?.lon, null, false);
+                            return;
+                        }
+                        // Fallback once to standard accuracy if high-accuracy GPS times out indoors
+                        navigator.geolocation.getCurrentPosition(
+                            onSuccess,
+                            () => fetchAllWeather(cachedLoc?.lat, cachedLoc?.lon, null, false),
+                            { timeout: 10000, enableHighAccuracy: false, maximumAge: 30000 }
+                        );
+                    },
+                    { timeout: 12000, enableHighAccuracy: true, maximumAge: 0 }
                 );
             } else {
                 fetchAllWeather(cachedLoc?.lat, cachedLoc?.lon, null, false);
@@ -289,7 +302,7 @@ const Weather = () => {
         }, 0);
 
         return () => clearTimeout(timer);
-    }, [fetchAllWeather]);
+    }, [fetchAllWeather, showStatus]);
 
     const currentMetrics = useMemo(() => {
         const fc = forecast?.current;
@@ -543,14 +556,30 @@ const Weather = () => {
 
     const handleUseMyLocation = () => {
         if (!navigator.geolocation) {
+            showStatus('GPS is not supported in this browser. Search your city instead.', 'error');
             fetchAllWeather(undefined, undefined, null, true);
             return;
         }
         setRefreshing(true);
-        setLocation(prev => ({ ...prev, city: t('detecting') || 'Detecting...' }));
+        setLocation(prev => ({ ...prev, city: t('detecting') || 'Detecting...', isManual: false }));
+        const onSuccess = (pos) => fetchAllWeather(pos.coords.latitude, pos.coords.longitude, null, true);
         navigator.geolocation.getCurrentPosition(
-            (pos) => fetchAllWeather(pos.coords.latitude, pos.coords.longitude, null, true),
-            () => fetchAllWeather(undefined, undefined, null, true),
+            onSuccess,
+            (err) => {
+                if (err?.code === 1) {
+                    setRefreshing(false);
+                    showStatus('Location permission blocked. Allow location in browser settings or search your city.', 'error');
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    onSuccess,
+                    () => {
+                        showStatus('Could not detect exact GPS location. Try again or search your city.', 'error');
+                        fetchAllWeather(undefined, undefined, null, true);
+                    },
+                    { timeout: 10000, enableHighAccuracy: false, maximumAge: 30000 }
+                );
+            },
             { timeout: 15000, enableHighAccuracy: true, maximumAge: 0 }
         );
     };

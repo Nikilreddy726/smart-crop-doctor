@@ -205,34 +205,40 @@ const AgriShops = () => {
         }
     }, [showNotice]);
 
-    // Auto-show user's live point & nearby shops if GPS permission is already granted
+    // Auto-show user's exact live GPS point & nearby shops if permission is already granted
     useEffect(() => {
         if (!navigator.geolocation) return;
         let cancelled = false;
+        const onLocated = async (pos) => {
+            if (cancelled) return;
+            const { latitude, longitude } = pos.coords;
+            let label = 'Your Live Location';
+            try {
+                const gRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${latitude}&lon=${longitude}&zoom=16`);
+                if (gRes.ok) {
+                    const geo = await gRes.json();
+                    const a = geo?.address || {};
+                    label = [a.suburb || a.neighbourhood || a.village || a.town || a.city, a.city || a.state_district || a.county].filter((v, i, arr) => v && arr.indexOf(v) === i).slice(0, 2).join(', ') || label;
+                }
+            } catch {
+                // ignore
+            }
+            if (!cancelled) {
+                fetchNearbyOsmShops(latitude, longitude, 10, label);
+            }
+        };
         const autoLocate = () => {
             navigator.geolocation.getCurrentPosition(
-                async (pos) => {
-                    if (cancelled) return;
-                    const { latitude, longitude } = pos.coords;
-                    let label = 'Your Live Location';
-                    try {
-                        const gRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${latitude}&lon=${longitude}&zoom=13`);
-                        if (gRes.ok) {
-                            const geo = await gRes.json();
-                            const a = geo?.address || {};
-                            label = [a.town || a.city || a.village, a.state_district || a.county, a.state].filter(Boolean).slice(0, 2).join(', ') || label;
-                        }
-                    } catch {
-                        // ignore
-                    }
-                    if (!cancelled) {
-                        fetchNearbyOsmShops(latitude, longitude, 10, label);
-                    }
+                onLocated,
+                (err) => {
+                    if (err?.code === 1 || cancelled) return;
+                    navigator.geolocation.getCurrentPosition(
+                        onLocated,
+                        () => {},
+                        { timeout: 10000, enableHighAccuracy: false, maximumAge: 30000 }
+                    );
                 },
-                () => {
-                    // ignore if denied or unavailable
-                },
-                { timeout: 10000, enableHighAccuracy: false, maximumAge: 60000 }
+                { timeout: 15000, enableHighAccuracy: true, maximumAge: 0 }
             );
         };
         if (navigator.permissions?.query) {
@@ -250,28 +256,43 @@ const AgriShops = () => {
             return;
         }
         setLoadingNearby(true);
-        navigator.geolocation.getCurrentPosition(
-            async (pos) => {
-                const { latitude, longitude } = pos.coords;
-                let label = 'Near Your GPS';
-                try {
-                    const gRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${latitude}&lon=${longitude}&zoom=13`);
-                    if (gRes.ok) {
-                        const geo = await gRes.json();
-                        const a = geo?.address || {};
-                        label = [a.town || a.city || a.village, a.state_district || a.county, a.state].filter(Boolean).slice(0, 2).join(', ') || label;
-                    }
-                } catch {
-                    // keep generic label
+        const onLocated = async (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            let label = 'Near Your GPS';
+            try {
+                const gRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=en&lat=${latitude}&lon=${longitude}&zoom=16`);
+                if (gRes.ok) {
+                    const geo = await gRes.json();
+                    const a = geo?.address || {};
+                    label = [a.suburb || a.neighbourhood || a.village || a.town || a.city, a.city || a.state_district || a.county].filter((v, i, arr) => v && arr.indexOf(v) === i).slice(0, 2).join(', ') || label;
                 }
-                await fetchNearbyOsmShops(latitude, longitude, radiusKm, label);
-                resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch {
+                // keep generic label
+            }
+            if (Number.isFinite(accuracy) && accuracy > 1500) {
+                showNotice(`Approximate location detected (~${Math.round(accuracy / 1000)} km). Turn on device GPS for exact pinpoint.`, 'info');
+            }
+            await fetchNearbyOsmShops(latitude, longitude, radiusKm, label);
+            resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        navigator.geolocation.getCurrentPosition(
+            onLocated,
+            (err) => {
+                if (err?.code === 1) {
+                    setLoadingNearby(false);
+                    showNotice('Location permission denied. Allow location in browser settings or search your village/district below.', 'info');
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    onLocated,
+                    () => {
+                        setLoadingNearby(false);
+                        showNotice('Could not get exact GPS signal. Search your village or district name below.', 'info');
+                    },
+                    { timeout: 10000, enableHighAccuracy: false, maximumAge: 30000 }
+                );
             },
-            () => {
-                setLoadingNearby(false);
-                showNotice('Location permission denied. Search your village or district name below.', 'info');
-            },
-            { timeout: 12000, enableHighAccuracy: false, maximumAge: 60000 }
+            { timeout: 15000, enableHighAccuracy: true, maximumAge: 0 }
         );
     };
 

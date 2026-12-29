@@ -102,7 +102,7 @@ const getSprayStyle = (rating) => {
 };
 
 const Weather = () => {
-    const { t } = useLanguage();
+    const { t, lang } = useLanguage();
     const { user } = useAuth();
     const navigate = useNavigate();
 
@@ -663,16 +663,18 @@ const Weather = () => {
                         )}
                     </AnimatePresence>
 
-                    <div className="relative flex-1 sm:w-72">
+                    <div className="relative flex-1 sm:w-80 lg:w-96">
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={17} />
                         <input
+                            key={lang}
                             id="weather-search"
                             name="weatherSearch"
                             type="text"
+                            translate="no"
                             placeholder={t('searchPlaceholder')}
                             value={searchCity}
                             onChange={(e) => setSearchCity(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-2xl py-3 pl-10 pr-4 text-sm font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
+                            className="notranslate w-full bg-white border border-slate-200 rounded-2xl py-3 pl-10 pr-4 text-sm font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10"
                         />
                     </div>
                     <div className="flex items-center gap-2">

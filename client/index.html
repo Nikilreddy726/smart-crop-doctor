@@ -39,16 +39,29 @@
     })();
   </script>
   <style>
-    /* Hide Google Translate top banner frame & balloon frames */
+    /* Hide Google Translate top banner frame, balloon frames & rotating loading spinner */
     iframe.goog-te-banner-frame,
     iframe.skiptranslate,
+    iframe.VIpgJd-ZVi9od-ORHb-OEVmcd,
     .goog-te-banner-frame.skiptranslate,
     .goog-te-banner-frame,
+    .VIpgJd-ZVi9od-ORHb-OEVmcd,
+    .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+    .VIpgJd-ZVi9od-aZ2wEe-wOHMyf-ti6hGc,
+    .VIpgJd-ZVi9od-aZ2wEe-OiiCO,
+    .goog-te-spinner-pos,
+    .goog-te-spinner,
+    .goog-te-spinner-animation,
     #goog-gt-tt,
     .goog-te-balloon-frame,
-    .goog-te-banner {
+    .goog-te-banner,
+    body > .skiptranslate {
       display: none !important;
       visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      width: 0 !important;
+      height: 0 !important;
     }
     html {
       margin-top: 0px !important;

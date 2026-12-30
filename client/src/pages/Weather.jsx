@@ -621,10 +621,11 @@ const Weather = () => {
         window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener,noreferrer');
     };
 
+    const providerLabel = forecast?.provider === 'weatherapi' ? 'WeatherAPI' : 'Open-Meteo';
     const sourceBadge = dataSource === 'live'
-        ? { label: 'Live · Open-Meteo', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Radio }
+        ? { label: `Live · ${providerLabel}`, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: Radio }
         : dataSource === 'cache'
-            ? { label: 'Cached Forecast', cls: 'bg-sky-50 text-sky-700 border-sky-200', icon: Database }
+            ? { label: `Cached · ${providerLabel}`, cls: 'bg-sky-50 text-sky-700 border-sky-200', icon: Database }
             : { label: 'Offline', cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: AlertTriangle };
     const SourceIcon = sourceBadge.icon;
 

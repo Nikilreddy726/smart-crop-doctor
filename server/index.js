@@ -216,6 +216,128 @@ const wmoToCondition = (code) => {
     return { label: 'Cloudy', icon: 'cloud' };
 };
 
+// WeatherAPI condition code -> normalized UI icon
+const weatherApiCodeToIcon = (code) => {
+    const c = Number(code);
+    if (c === 1000) return 'sun';
+    if (c === 1003) return 'partly';
+    if (c === 1006 || c === 1009) return 'cloud';
+    if (c === 1030 || c === 1135 || c === 1147) return 'fog';
+    if ([1063, 1150, 1153, 1168, 1171].includes(c)) return 'drizzle';
+    if ([1087, 1273, 1276, 1279, 1282].includes(c)) return 'storm';
+    if ([1180, 1183, 1186, 1189, 1192, 1195, 1198, 1201, 1240, 1243, 1246].includes(c)) return 'rain';
+    return 'cloud';
+};
+
+// Convert WeatherAPI astro time ("06:30 AM") + date ("2026-12-30") -> "2026-12-30T06:30"
+const astroTimeToIso = (dateStr, astroTime) => {
+    if (!dateStr || !astroTime) return null;
+    const match = String(astroTime).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) return null;
+    let h = parseInt(match[1], 10);
+    const m = match[2];
+    const ampm = match[3].toUpperCase();
+    if (ampm === 'PM' && h < 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    return `${dateStr}T${String(h).padStart(2, '0')}:${m}`;
+};
+
+const fetchWeatherApiForecast = async (lat, lon) => {
+    const key = (process.env.WEATHER_API_KEY || '').trim();
+    if (!key) return null;
+    const url = `https://api.weatherapi.com/v1/forecast.json?key=${encodeURIComponent(key)}&q=${lat},${lon}&days=7&aqi=no&alerts=no`;
+    const waRes = await axios.get(url, { timeout: 10000 });
+    const d = waRes.data;
+    if (!d?.current || !Array.isArray(d?.forecast?.forecastday)) return null;
+
+    const cur = d.current;
+    const localTime = d.location?.localtime || '';
+    const currentHourPrefix = localTime.length >= 13
+        ? localTime.slice(0, 13).replace(' ', 'T')
+        : '';
+
+    const allHours = [];
+    for (const day of d.forecast.forecastday) {
+        for (const h of day.hour || []) {
+            allHours.push(h);
+        }
+    }
+    let startIdx = currentHourPrefix
+        ? allHours.findIndex(h => String(h.time || '').replace(' ', 'T') >= currentHourPrefix)
+        : 0;
+    if (startIdx < 0) startIdx = 0;
+
+    const hourly = allHours.slice(startIdx, startIdx + 24).map(h => ({
+        time: String(h.time || '').replace(' ', 'T'),
+        temp: Math.round(h.temp_c ?? 0),
+        humidity: Math.round(h.humidity ?? 0),
+        rainProb: Math.round(Math.max(Number(h.chance_of_rain ?? 0), Number(h.chance_of_snow ?? 0))),
+        rainMm: Number((h.precip_mm ?? 0).toFixed(1)),
+        windKmh: Math.round(h.wind_kph ?? 0),
+        cloudCover: Math.round(h.cloud ?? 0),
+        uv: Number((h.uv ?? 0).toFixed(1)),
+        dewPoint: Math.round(h.dewpoint_c ?? 0),
+        condition: h.condition?.text || 'Cloudy',
+        icon: weatherApiCodeToIcon(h.condition?.code),
+    }));
+
+    const daily = d.forecast.forecastday.map(fd => {
+        const day = fd.day || {};
+        const maxWind = Math.round(day.maxwind_kph ?? 0);
+        const rainProb = Math.round(Math.max(Number(day.daily_chance_of_rain ?? 0), Number(day.daily_chance_of_snow ?? 0)));
+        const maxTemp = Math.round(day.maxtemp_c ?? 0);
+        const minTemp = Math.round(day.mintemp_c ?? 0);
+        const rainSum = Number((day.totalprecip_mm ?? 0).toFixed(1));
+        const uvMax = Number((day.uv ?? 0).toFixed(1));
+
+        let sprayRating = 'Optimal';
+        let sprayReason = 'Low wind & rain risk';
+        if (rainProb >= 60 || rainSum >= 5 || maxWind > 20) {
+            sprayRating = 'Avoid';
+            sprayReason = rainProb >= 60 || rainSum >= 5 ? 'High rain wash-off risk' : 'Strong wind drift risk';
+        } else if (rainProb >= 30 || maxWind > 12 || maxTemp > 36) {
+            sprayRating = 'Caution';
+            sprayReason = maxTemp > 36 ? 'High heat evaporation risk' : maxWind > 12 ? 'Moderate wind drift' : 'Possible light showers';
+        }
+
+        return {
+            date: fd.date,
+            tempMax: maxTemp,
+            tempMin: minTemp,
+            rainProb,
+            rainMm: rainSum,
+            windMaxKmh: maxWind,
+            uvMax,
+            sunrise: astroTimeToIso(fd.date, fd.astro?.sunrise),
+            sunset: astroTimeToIso(fd.date, fd.astro?.sunset),
+            condition: day.condition?.text || 'Cloudy',
+            icon: weatherApiCodeToIcon(day.condition?.code),
+            sprayRating,
+            sprayReason,
+        };
+    });
+
+    return {
+        coord: { lat, lon },
+        timezone: d.location?.tz_id || 'Asia/Kolkata',
+        provider: 'weatherapi',
+        locationName: [d.location?.name, d.location?.region].filter(Boolean).join(', ') || null,
+        current: {
+            temp: Math.round(cur.temp_c ?? 0),
+            feelsLike: Math.round(cur.feelslike_c ?? 0),
+            humidity: Math.round(cur.humidity ?? 0),
+            windKmh: Math.round(cur.wind_kph ?? 0),
+            cloudCover: Math.round(cur.cloud ?? 0),
+            pressure: Math.round(cur.pressure_mb ?? 0),
+            rainMm: Number((cur.precip_mm ?? 0).toFixed(1)),
+            condition: cur.condition?.text || 'Clear',
+            icon: weatherApiCodeToIcon(cur.condition?.code),
+        },
+        hourly,
+        daily,
+    };
+};
+
 app.get('/api/weather/forecast', async (req, res) => {
     const parsedLat = parseFloat(req.query.lat);
     const parsedLon = parseFloat(req.query.lon);
@@ -226,12 +348,26 @@ app.get('/api/weather/forecast', async (req, res) => {
     const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
     const now = Date.now();
     const cached = forecastCache.get(cacheKey);
-    const cacheMaxAge = force ? 30000 : 15 * 60 * 1000; // 30s cooldown on force, 15m default
+    const cacheMaxAge = force ? 30000 : 10 * 60 * 1000; // 30s cooldown on force, 10m default
 
     if (cached && now - cached.ts < cacheMaxAge) {
         return res.json({ ...cached.data, source: 'cache', fetchedAt: new Date(cached.ts).toISOString() });
     }
 
+    // Tier 1: WeatherAPI.com (exact real-time conditions + 7-day forecast)
+    if (process.env.WEATHER_API_KEY) {
+        try {
+            const waPayload = await fetchWeatherApiForecast(lat, lon);
+            if (waPayload) {
+                forecastCache.set(cacheKey, { ts: now, data: waPayload });
+                return res.json({ ...waPayload, source: 'live', fetchedAt: new Date(now).toISOString() });
+            }
+        } catch (e) {
+            console.warn('WeatherAPI.com forecast error, falling back to Open-Meteo:', e.response?.status || e.message);
+        }
+    }
+
+    // Tier 2: Open-Meteo fallback (free, no API key required)
     try {
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
             + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m`
@@ -306,6 +442,7 @@ app.get('/api/weather/forecast', async (req, res) => {
         const payload = {
             coord: { lat, lon },
             timezone: d.timezone || 'Asia/Kolkata',
+            provider: 'open-meteo',
             current: {
                 temp: Math.round(d.current?.temperature_2m ?? 0),
                 feelsLike: Math.round(d.current?.apparent_temperature ?? 0),

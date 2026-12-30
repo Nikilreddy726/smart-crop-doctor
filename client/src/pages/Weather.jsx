@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
-    CloudSun, Sun, Cloud, CloudRain, CloudDrizzle, CloudLightning, CloudFog,
+    CloudSun, Sun, Moon, CloudMoon, Cloud, CloudRain, CloudDrizzle, CloudLightning, CloudFog,
     Droplets, Wind, Thermometer, MapPin, Search, Loader2, Navigation,
     CheckCircle2, AlertTriangle, X, Info, RefreshCw, Sunrise, Sunset,
     Eye, Gauge, Share2, Bookmark, ShieldAlert, ScanLine, Radio, Database,
@@ -35,12 +35,33 @@ ChartJS.register(
     Filler
 );
 
-const WeatherIcon = ({ type, size = 20, className = '' }) => {
+const isNightTime = (isoTime, sunriseIso, sunsetIso) => {
+    const tDate = isoTime ? new Date(isoTime) : new Date();
+    if (Number.isNaN(tDate.getTime())) return false;
+    const hr = tDate.getHours() + tDate.getMinutes() / 60;
+    let riseHr = 6;
+    let setHr = 18.25;
+    if (sunriseIso) {
+        const sr = new Date(sunriseIso);
+        if (!Number.isNaN(sr.getTime())) riseHr = sr.getHours() + sr.getMinutes() / 60;
+    }
+    if (sunsetIso) {
+        const ss = new Date(sunsetIso);
+        if (!Number.isNaN(ss.getTime())) setHr = ss.getHours() + ss.getMinutes() / 60;
+    }
+    return hr < riseHr || hr >= setHr;
+};
+
+const WeatherIcon = ({ type, size = 20, className = '', isNight = false }) => {
     switch (type) {
         case 'sun':
-            return <Sun size={size} className={className || 'text-amber-500'} />;
+            return isNight
+                ? <Moon size={size} className={className || 'text-indigo-200'} />
+                : <Sun size={size} className={className || 'text-amber-500'} />;
         case 'partly':
-            return <CloudSun size={size} className={className || 'text-amber-500'} />;
+            return isNight
+                ? <CloudMoon size={size} className={className || 'text-indigo-200'} />
+                : <CloudSun size={size} className={className || 'text-amber-500'} />;
         case 'drizzle':
             return <CloudDrizzle size={size} className={className || 'text-sky-500'} />;
         case 'rain':
@@ -318,10 +339,12 @@ const Weather = () => {
             condition: fc?.condition || weather?.weather?.[0]?.main || 'Loading...',
             icon: fc?.icon || 'partly',
             uvMax: today?.uvMax ?? firstHour?.uv ?? null,
+            rainProbNow: firstHour?.rainProb ?? 0,
             rainProb: today?.rainProb ?? firstHour?.rainProb ?? 0,
             dewPoint: firstHour?.dewPoint ?? null,
             sunrise: today?.sunrise || null,
             sunset: today?.sunset || null,
+            isNight: isNightTime(null, today?.sunrise, today?.sunset),
         };
     }, [forecast, weather]);
 
@@ -590,7 +613,7 @@ const Weather = () => {
             `Location: ${location.city}${location.region ? `, ${location.region}` : ''}`,
             `Temp: ${currentMetrics.temp ?? '--'}°C (${currentMetrics.condition})`,
             `Humidity: ${currentMetrics.humidity ?? '--'}% | Wind: ${currentMetrics.windKmh ?? '--'} km/h`,
-            `Rain Chance Today: ${currentMetrics.rainProb ?? 0}%`,
+            `Rain Now: ${currentMetrics.rainProbNow ?? 0}% | Today Peak: ${currentMetrics.rainProb ?? 0}%`,
         ];
         if (bestSprayWindow?.ok) {
             lines.push(`Best Spray Time: ${bestSprayWindow.time} (${bestSprayWindow.windKmh} km/h wind, ${bestSprayWindow.rainProb}% rain)`);
@@ -762,7 +785,7 @@ const Weather = () => {
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         <div className="lg:col-span-2 bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 p-7 sm:p-9 rounded-[2.5rem] text-white shadow-xl relative overflow-hidden flex flex-col justify-between gap-6">
                             <div className="absolute -right-8 -top-8 opacity-10 pointer-events-none animate-float-slow">
-                                <WeatherIcon type={currentMetrics.icon} size={220} className="text-white" />
+                                <WeatherIcon type={currentMetrics.icon} size={220} className="text-white" isNight={currentMetrics.isNight} />
                             </div>
                             <div className="relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                                 <div className="space-y-3 min-w-0 flex-1">
@@ -781,7 +804,10 @@ const Weather = () => {
                                         <div className="pb-1 min-w-0">
                                             <p className="text-lg sm:text-xl font-black text-white leading-snug">{currentMetrics.condition}</p>
                                             <p className="text-xs font-bold text-emerald-100">
-                                                Feels like <span translate="no" className="notranslate">{currentMetrics.feelsLike ?? '--'}°C</span> · Rain <span translate="no" className="notranslate">{currentMetrics.rainProb ?? 0}%</span>
+                                                Feels like <span translate="no" className="notranslate">{currentMetrics.feelsLike ?? '--'}°C</span> · Rain now <span translate="no" className="notranslate">{currentMetrics.rainProbNow ?? 0}%</span>
+                                                {(currentMetrics.rainProb ?? 0) > (currentMetrics.rainProbNow ?? 0) + 10 && (
+                                                    <span> · Peak today <span translate="no" className="notranslate">{currentMetrics.rainProb}%</span></span>
+                                                )}
                                             </p>
                                         </div>
                                     </div>
@@ -839,23 +865,31 @@ const Weather = () => {
                                         </span>
                                     </div>
                                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                                        {forecast.hourly.slice(0, 6).map((hr, idx) => (
-                                            <div
-                                                key={hr.time || idx}
-                                                className="bg-white/10 hover:bg-white/20 transition-colors backdrop-blur-sm border border-white/15 rounded-2xl p-3 flex flex-col items-center justify-between gap-1.5 text-center"
-                                            >
-                                                <span translate="no" className="notranslate text-[10px] font-black text-emerald-100 uppercase whitespace-nowrap">
-                                                    {idx === 0 ? 'Now' : formatHourLabel(hr.time)}
-                                                </span>
-                                                <WeatherIcon type={hr.icon || currentMetrics.icon} size={20} className="text-white" />
-                                                <span translate="no" className="notranslate text-base font-black text-white leading-none">
-                                                    {hr.temp ?? '--'}°C
-                                                </span>
-                                                <span translate="no" className="notranslate text-[10px] font-bold text-sky-200 flex items-center gap-0.5 whitespace-nowrap">
-                                                    <Droplets size={10} /> {hr.rainProb ?? 0}%
-                                                </span>
-                                            </div>
-                                        ))}
+                                        {forecast.hourly.slice(0, 6).map((hr, idx) => {
+                                            const tileIsNight = idx === 0
+                                                ? currentMetrics.isNight
+                                                : isNightTime(hr.time, currentMetrics.sunrise, currentMetrics.sunset);
+                                            const tileTemp = idx === 0 ? (currentMetrics.temp ?? hr.temp) : hr.temp;
+                                            const tileRain = idx === 0 ? (currentMetrics.rainProbNow ?? hr.rainProb ?? 0) : (hr.rainProb ?? 0);
+                                            const tileIcon = idx === 0 ? (currentMetrics.icon || hr.icon) : (hr.icon || currentMetrics.icon);
+                                            return (
+                                                <div
+                                                    key={hr.time || idx}
+                                                    className="bg-white/10 hover:bg-white/20 transition-colors backdrop-blur-sm border border-white/15 rounded-2xl p-3 flex flex-col items-center justify-between gap-1.5 text-center"
+                                                >
+                                                    <span translate="no" className="notranslate text-[10px] font-black text-emerald-100 uppercase whitespace-nowrap">
+                                                        {idx === 0 ? 'Now' : formatHourLabel(hr.time)}
+                                                    </span>
+                                                    <WeatherIcon type={tileIcon} size={20} className="text-white" isNight={tileIsNight} />
+                                                    <span translate="no" className="notranslate text-base font-black text-white leading-none">
+                                                        {tileTemp ?? '--'}°C
+                                                    </span>
+                                                    <span translate="no" className="notranslate text-[10px] font-bold text-sky-200 flex items-center gap-0.5 whitespace-nowrap">
+                                                        <Droplets size={10} /> {tileRain}%
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}

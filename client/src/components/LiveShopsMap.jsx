@@ -354,7 +354,7 @@ const LiveShopsMap = ({
     };
 
     return (
-        <div className="relative w-full h-[460px] bg-slate-100 select-none">
+        <div className="relative isolate z-0 w-full h-[460px] bg-slate-100 select-none overflow-hidden">
             <div
                 ref={containerRef}
                 className="w-full h-full z-0"

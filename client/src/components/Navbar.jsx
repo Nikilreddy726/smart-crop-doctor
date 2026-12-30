@@ -103,7 +103,7 @@ const Navbar = () => {
     const isAdmin = Boolean(user?.email && user.email.toLowerCase() === 'admin317@gmail.com');
 
     return (
-        <nav translate="no" className={`notranslate fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${isScrolled ? 'bg-white/90 backdrop-blur-md shadow-lg py-2' : 'bg-transparent py-4'
+        <nav translate="no" className={`notranslate fixed top-0 left-0 right-0 z-[1100] transition-all duration-300 ${isScrolled || isOpen ? 'bg-white/95 backdrop-blur-md shadow-lg py-2' : 'bg-transparent py-4'
             }`}>
             <div className="max-w-[1440px] mx-auto px-3 sm:px-5">
                 <div className="flex justify-between items-center gap-2 min-h-16">
@@ -303,7 +303,7 @@ const Navbar = () => {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
-                        className="lg:hidden bg-white border-t border-slate-100 overflow-y-auto max-h-[calc(100vh-80px)]"
+                        className="lg:hidden bg-white shadow-2xl border-t border-slate-100 overflow-y-auto max-h-[calc(100vh-80px)]"
                     >
                         <div className="p-4 flex flex-col gap-1">
                             {navLinks.map((link) => (

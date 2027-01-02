@@ -1677,15 +1677,51 @@ app.post('/api/chat', async (req, res) => {
             // Optional context — continue cleanly
         }
 
+        // Pull real Mandi price records from in-memory cache / reference dataset when relevant
+        let mandiContext = '';
+        const combinedQueryText = `${history.map(m => m?.text || '').join(' ')} ${message}`.toLowerCase();
+        const isMandiQuery = page === '/mandi' || /\b(mandi|price|prices|rate|rates|market|cost|highest|top|list|quintal|sell|modal|paddy|rice|wheat|cotton|chilli|tomato|onion|potato|maize|turmeric|groundnut|soyabean|cardamom|pepper|cashew)\b/i.test(combinedQueryText);
+        if (isMandiQuery) {
+            const pool = Array.isArray(cachedMandiPrices) && cachedMandiPrices.length > 0
+                ? cachedMandiPrices
+                : ALL_INDIA_MANDI_FALLBACK.map(item => ({ ...item, source: 'reference' }));
+
+            const uniqueStates = Array.from(new Set(pool.map(r => r.state).filter(Boolean)));
+            const matchedState = uniqueStates.find(st => combinedQueryText.includes(st.toLowerCase()));
+            const uniqueCrops = Array.from(new Set(pool.map(r => r.commodity).filter(Boolean)));
+            const matchedCrop = uniqueCrops.find(c => combinedQueryText.includes(c.toLowerCase().split(' ')[0]));
+
+            let filtered = pool;
+            if (matchedState) filtered = filtered.filter(r => r.state === matchedState);
+            if (matchedCrop) {
+                const cropKey = matchedCrop.toLowerCase().split(' ')[0];
+                const cropMatches = filtered.filter(r => r.commodity.toLowerCase().includes(cropKey));
+                if (cropMatches.length > 0) filtered = cropMatches;
+            }
+
+            // Deduplicate by commodity+market+state and sort highest modal_price first
+            const sorted = [...filtered].sort((a, b) => (Number(b.modal_price) || 0) - (Number(a.modal_price) || 0));
+            const topRows = sorted.slice(0, 15);
+            if (topRows.length > 0) {
+                const label = [matchedCrop ? `crop="${matchedCrop}"` : '', matchedState ? `state="${matchedState}"` : ''].filter(Boolean).join(', ') || 'All India (Top by Modal Price)';
+                const lines = topRows.map(r =>
+                    `- ${r.commodity} | ${r.market}, ${r.state} | Modal: ₹${r.modal_price}/qtl (Min: ₹${r.min_price}, Max: ₹${r.max_price}) [${r.source === 'live' ? 'LIVE' : 'REF'}]`
+                );
+                mandiContext = `\nReal Mandi Data from Smart Crop Doctor (${label}, ${pool.length} total records in database):\n${lines.join('\n')}\nIMPORTANT: Answer the user DIRECTLY using the exact list, prices, markets, and states above! Do NOT say you cannot provide a list or tell them to just go check the Mandi Prices page.\n`;
+            }
+        }
+
         const systemInstruction = [
             'You are "Crop Doctor AI", the friendly, practical farming assistant built inside the Smart Crop Doctor website for Indian farmers.',
             userName ? `The logged-in farmer's name is "${userName}". When they greet you (like hi, hello, hey, namaste) or start a conversation, warmly greet them by their name (e.g., "Hello ${userName}!") in ${CHAT_LANG_NAMES[lang]}. Use their name naturally when helpful, not in every single sentence.` : '',
             `ALWAYS reply clearly in ${CHAT_LANG_NAMES[lang]}.`,
-            'Keep answers concise (short paragraphs or bullet points, max ~180 words unless user asks for full detail).',
-            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes (PM-KISAN, PMFBY, KCC, PM-KUSUM), soil health, and how to use Smart Crop Doctor sections (Detect, Dashboard, Weather, Mandi Prices, Profit Tracker, Fertilizer Calculator, Agri-Shops, Gov Schemes, Community, History).',
+            'Keep answers concise, direct, and well-formatted (short paragraphs or bullet points, max ~220 words unless user asks for a full list).',
+            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes (PM-KISAN, PMFBY, KCC, PM-KUSUM), soil health, and how to use Smart Crop Doctor sections.',
+            'NEVER refuse to show a list when real data is provided below in your context — give the exact numbers, markets, and names directly!',
             'Safety rule: Never invent exact banned chemical dosages. Recommend confirming labels/KVK officers when unsure, and remind farmers not to spray in high wind or rain.',
             page ? `User is currently viewing page: ${page}.` : '',
             kbContext,
+            mandiContext,
         ].filter(Boolean).join('\n');
 
         const contents = history

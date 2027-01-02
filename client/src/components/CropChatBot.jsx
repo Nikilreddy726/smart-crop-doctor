@@ -157,6 +157,7 @@ const CropChatBot = () => {
     const { lang } = useLanguage();
     const location = useLocation();
     const uid = user?.uid || 'guest';
+    const userName = (user?.displayName || user?.email?.split('@')[0] || '').trim();
     const storageKey = `scd_chat_${uid}`;
     const ui = UI_BY_LANG[lang] || UI_BY_LANG.en;
 
@@ -210,6 +211,7 @@ const CropChatBot = () => {
                 message: text,
                 lang,
                 page: location.pathname,
+                userName,
                 history: messages.slice(-8).map(m => ({ role: m.role, text: m.text })),
             });
             const botMsg = {
@@ -334,7 +336,7 @@ const CropChatBot = () => {
                                     <Bot size={15} />
                                 </div>
                                 <div className="bg-white border border-slate-200/80 rounded-2xl rounded-tl-md px-3.5 py-2.5 text-xs text-slate-700 shadow-sm max-w-[85%]">
-                                    <MessageText text={ui.welcome} />
+                                    <MessageText text={userName ? ui.welcome.replace(/^(Hi|नमस्ते|నమస్కారం|ನಮಸ್ಕಾರ|வணக்கம்|നമസ്കാരം)!/, `$1 **${userName}**!`) : ui.welcome} />
                                 </div>
                             </motion.div>
 

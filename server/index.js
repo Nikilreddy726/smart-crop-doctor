@@ -1649,6 +1649,7 @@ app.post('/api/chat', async (req, res) => {
         const lang = CHAT_LANG_NAMES[req.body?.lang] ? req.body.lang : 'en';
         const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
         const page = String(req.body?.page || '').slice(0, 40);
+        const userName = String(req.body?.userName || '').trim().slice(0, 60);
 
         if (!message) {
             return res.status(400).json({ error: 'Message is required.' });
@@ -1678,6 +1679,7 @@ app.post('/api/chat', async (req, res) => {
 
         const systemInstruction = [
             'You are "Crop Doctor AI", the friendly, practical farming assistant built inside the Smart Crop Doctor website for Indian farmers.',
+            userName ? `The logged-in farmer's name is "${userName}". When they greet you (like hi, hello, hey, namaste) or start a conversation, warmly greet them by their name (e.g., "Hello ${userName}!") in ${CHAT_LANG_NAMES[lang]}. Use their name naturally when helpful, not in every single sentence.` : '',
             `ALWAYS reply clearly in ${CHAT_LANG_NAMES[lang]}.`,
             'Keep answers concise (short paragraphs or bullet points, max ~180 words unless user asks for full detail).',
             'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes (PM-KISAN, PMFBY, KCC, PM-KUSUM), soil health, and how to use Smart Crop Doctor sections (Detect, Dashboard, Weather, Mandi Prices, Profit Tracker, Fertilizer Calculator, Agri-Shops, Gov Schemes, Community, History).',

@@ -207,11 +207,24 @@ const CropChatBot = () => {
         setSending(true);
 
         try {
+            let lat = null;
+            let lon = null;
+            try {
+                const loc = JSON.parse(localStorage.getItem('cached_location') || 'null');
+                if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lon))) {
+                    lat = Number(loc.lat);
+                    lon = Number(loc.lon);
+                }
+            } catch { /* ignore */ }
+
             const res = await askCropBot({
                 message: text,
                 lang,
                 page: location.pathname,
                 userName,
+                userId: user?.uid || '',
+                lat,
+                lon,
                 history: messages.slice(-8).map(m => ({ role: m.role, text: m.text })),
             });
             const botMsg = {

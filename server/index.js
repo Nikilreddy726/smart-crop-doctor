@@ -1650,6 +1650,9 @@ app.post('/api/chat', async (req, res) => {
         const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
         const page = String(req.body?.page || '').slice(0, 40);
         const userName = String(req.body?.userName || '').trim().slice(0, 60);
+        const userId = String(req.body?.userId || '').trim().slice(0, 128);
+        const reqLat = parseFloat(req.body?.lat);
+        const reqLon = parseFloat(req.body?.lon);
 
         if (!message) {
             return res.status(400).json({ error: 'Message is required.' });
@@ -1711,17 +1714,95 @@ app.post('/api/chat', async (req, res) => {
             }
         }
 
+        // 3. Government Schemes (real website dataset)
+        let schemesContext = '';
+        const isSchemesQuery = page === '/schemes' || /\b(scheme|schemes|subsidy|subsidies|yojana|kisan|pm-kisan|pmfby|kcc|kusum|insurance|loan|pension|grant|benefit|govt|government)\b/i.test(combinedQueryText);
+        if (isSchemesQuery && Array.isArray(ALL_SCHEMES) && ALL_SCHEMES.length > 0) {
+            const qWords = combinedQueryText.split(/\s+/).filter(w => w.length >= 3);
+            let matched = ALL_SCHEMES.filter(s => {
+                const hay = `${s.title} ${s.provider} ${s.benefit} ${s.eligibility} ${s.category || ''} ${s.state || ''}`.toLowerCase();
+                return qWords.some(w => hay.includes(w));
+            });
+            if (matched.length === 0) matched = ALL_SCHEMES;
+            const rows = matched.slice(0, 10).map(s =>
+                `- ${s.title} (${s.provider}) | Benefit: ${s.benefit} | Eligibility: ${s.eligibility}${s.link ? ` | Link: ${s.link}` : ''}`
+            );
+            schemesContext = `\nReal Government Schemes from Smart Crop Doctor (${matched.length} matching of ${ALL_SCHEMES.length} total):\n${rows.join('\n')}\n`;
+        }
+
+        // 4. User's Own Scan History & Dashboard Stats (strictly per-user!)
+        let userHistoryContext = '';
+        const isHistoryQuery = page === '/history' || page === '/dashboard' || /\b(scan|scans|history|dashboard|report|reports|my crop|my farm|last disease|health|how many|record|records|result|results)\b/i.test(combinedQueryText);
+        if (isHistoryQuery && userId) {
+            try {
+                let userScans = [];
+                if (db) {
+                    const snap = await db.collection('predictions').orderBy('timestamp', 'desc').get();
+                    userScans = snap.docs
+                        .map(d => ({ id: d.id, ...d.data() }))
+                        .filter(p => p.userId === userId);
+                } else {
+                    userScans = localPredictions.filter(p => p.userId === userId);
+                }
+                const total = userScans.length;
+                const healthy = userScans.filter(p => p.disease === 'Healthy' || p.severity === 'None').length;
+                const diseased = total - healthy;
+                const recent = userScans.slice(0, 8).map(p => {
+                    const conf = p.confidence != null ? (Number(p.confidence) <= 1 ? `${Math.round(Number(p.confidence) * 100)}%` : `${Math.round(Number(p.confidence))}%`) : 'N/A';
+                    return `- ${p.crop || 'Unknown'} | ${p.disease || 'Unknown'} | Severity: ${p.severity || 'N/A'} | Conf: ${conf}`;
+                });
+                userHistoryContext = total > 0
+                    ? `\nUser's Own Real Scan History (${userName || 'Farmer'}):\nTotal scans: ${total} | Healthy: ${healthy} | Issues detected: ${diseased}\nRecent scans:\n${recent.join('\n')}\n`
+                    : `\nUser's Own Real Scan History (${userName || 'Farmer'}): 0 scans saved yet in their account.\n`;
+            } catch {
+                // ignore history read errors cleanly
+            }
+        }
+
+        // 5. Real Weather Snapshot (from forecastCache or live WeatherAPI/Open-Meteo)
+        let weatherContext = '';
+        const isWeatherQuery = page === '/weather' || /\b(weather|rain|temp|temperature|humidity|wind|spray|spraying|forecast|climate|sunny|cloudy|sunrise|sunset)\b/i.test(combinedQueryText);
+        if (isWeatherQuery) {
+            const wLat = Number.isFinite(reqLat) ? reqLat : 16.3067;
+            const wLon = Number.isFinite(reqLon) ? reqLon : 80.4365;
+            const wKey = `${wLat.toFixed(2)},${wLon.toFixed(2)}`;
+            let fc = forecastCache.get(wKey)?.data || null;
+            if (!fc && process.env.WEATHER_API_KEY) {
+                try {
+                    fc = await fetchWeatherApiForecast(wLat, wLon);
+                    if (fc) forecastCache.set(wKey, { ts: Date.now(), data: fc });
+                } catch { /* fallback below */ }
+            }
+            if (fc?.current) {
+                const c = fc.current;
+                const today = fc.daily?.[0];
+                const next3 = (fc.daily || []).slice(0, 3).map(d =>
+                    `- ${d.date}: ${d.condition}, Max ${d.tempMax}°C / Min ${d.tempMin}°C, Rain ${d.rainProb}%, Spray: ${d.sprayRating} (${d.sprayReason})`
+                );
+                weatherContext = `\nReal Weather Data (${fc.locationName || `lat ${wLat.toFixed(2)}, lon ${wLon.toFixed(2)}`} | Provider: ${fc.provider || 'live'}):\n- Now: ${c.temp}°C (feels like ${c.feelsLike}°C), ${c.condition}, Humidity ${c.humidity}%, Wind ${c.windKmh} km/h\n${today ? `- Today: High ${today.tempMax}°C / Low ${today.tempMin}°C, Rain peak ${today.rainProb}%, Spray Rating: ${today.sprayRating} (${today.sprayReason})\n` : ''}${next3.length ? `3-Day Forecast:\n${next3.join('\n')}\n` : ''}`;
+            }
+        }
+
+        // 6. Active Outbreak Alerts
+        const outbreakContext = /\b(outbreak|alert|alerts|risk|epidemic|armywork|armyworm|rust|blight)\b/i.test(combinedQueryText)
+            ? `\nActive Crop Outbreak Alerts:\n${DEFAULT_OUTBREAKS.map(o => `- ${o.crop}: ${o.disease} (${o.status})`).join('\n')}\n`
+            : '';
+
         const systemInstruction = [
             'You are "Crop Doctor AI", the friendly, practical farming assistant built inside the Smart Crop Doctor website for Indian farmers.',
             userName ? `The logged-in farmer's name is "${userName}". When they greet you (like hi, hello, hey, namaste) or start a conversation, warmly greet them by their name (e.g., "Hello ${userName}!") in ${CHAT_LANG_NAMES[lang]}. Use their name naturally when helpful, not in every single sentence.` : '',
             `ALWAYS reply clearly in ${CHAT_LANG_NAMES[lang]}.`,
-            'Keep answers concise, direct, and well-formatted (short paragraphs or bullet points, max ~220 words unless user asks for a full list).',
-            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes (PM-KISAN, PMFBY, KCC, PM-KUSUM), soil health, and how to use Smart Crop Doctor sections.',
-            'NEVER refuse to show a list when real data is provided below in your context — give the exact numbers, markets, and names directly!',
+            'Keep answers concise, direct, and well-formatted (short paragraphs or bullet points, max ~240 words unless user asks for a full list).',
+            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes, user scan history & dashboard stats, soil health, and Smart Crop Doctor features.',
+            'CRITICAL RULE: When real data from Smart Crop Doctor is provided below (Mandi Prices, Government Schemes, User Scan History, Weather, Outbreaks, or Disease KB), ALWAYS answer DIRECTLY using those exact numbers, names, and lists! NEVER tell the user to just go check another page.',
             'Safety rule: Never invent exact banned chemical dosages. Recommend confirming labels/KVK officers when unsure, and remind farmers not to spray in high wind or rain.',
             page ? `User is currently viewing page: ${page}.` : '',
             kbContext,
             mandiContext,
+            schemesContext,
+            userHistoryContext,
+            weatherContext,
+            outbreakContext,
         ].filter(Boolean).join('\n');
 
         const contents = history
@@ -2056,8 +2137,7 @@ app.get('/api/mandi', async (req, res) => {
     sendMandi(fallbackRecords, 'fallback', new Date(now).toISOString(), 0);
 });
 
-app.get('/api/schemes', (req, res) => {
-    const schemes = [
+const ALL_SCHEMES = [
         {
             id: 'pm-kisan',
             title: 'PM-Kisan Samman Nidhi',
@@ -2468,15 +2548,18 @@ app.get('/api/schemes', (req, res) => {
         }
     ];
 
-    res.json(schemes);
+app.get('/api/schemes', (req, res) => {
+    res.json(ALL_SCHEMES);
 });
 
+const DEFAULT_OUTBREAKS = [
+    { crop: 'Tomato', disease: 'Early Blight', status: 'HIGH RISK', color: 'bg-red-500' },
+    { crop: 'Wheat', disease: 'Yellow Rust', status: 'MONITOR', color: 'bg-yellow-500' },
+    { crop: 'Maize', disease: 'Fall Armyworm', status: 'EMERGING', color: 'bg-orange-500' }
+];
+
 app.get('/api/outbreaks', (req, res) => {
-    res.json([
-        { crop: 'Tomato', disease: 'Early Blight', status: 'HIGH RISK', color: 'bg-red-500' },
-        { crop: 'Wheat', disease: 'Yellow Rust', status: 'MONITOR', color: 'bg-yellow-500' },
-        { crop: 'Maize', disease: 'Fall Armyworm', status: 'EMERGING', color: 'bg-orange-500' }
-    ]);
+    res.json(DEFAULT_OUTBREAKS);
 });
 
 // Real nearby agri-shops proxy (Overpass with proper User-Agent + Photon fallback + cache)

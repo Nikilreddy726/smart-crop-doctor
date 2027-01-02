@@ -1825,13 +1825,59 @@ app.post('/api/chat', async (req, res) => {
             ? `\nActive Crop Outbreak Alerts:\n${DEFAULT_OUTBREAKS.map(o => `- ${o.crop}: ${o.disease} (${o.status})`).join('\n')}\n`
             : '';
 
+        // 7. Agri-Shops (real community/user-added shops from Firestore / localShops)
+        let shopsContext = '';
+        const isShopsQuery = page === '/shops' || /\b(shop|shops|shope|shopes|store|stores|dealer|dealers|retailer|agri shop|seed shop|fertilizer shop|pesticide shop|added)\b/i.test(combinedQueryText);
+        if (isShopsQuery) {
+            try {
+                let addedShops = [...localShops];
+                if (db) {
+                    const sSnap = await db.collection('shops').orderBy('timestamp', 'desc').limit(20).get();
+                    addedShops = sSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                }
+                if (addedShops.length > 0) {
+                    const lines = addedShops.slice(0, 12).map(s =>
+                        `- ${s.name} | Location: ${s.location || 'N/A'}${s.owner ? ` | Owner: ${s.owner}` : ''}${s.phone ? ` | Phone: ${s.phone}` : ''}${Array.isArray(s.tags) && s.tags.length ? ` | Category: ${s.tags.join(', ')}` : ''}`
+                    );
+                    shopsContext = `\nReal Community-Added Agri-Shops in Smart Crop Doctor (${addedShops.length} added):\n${lines.join('\n')}\n`;
+                } else {
+                    shopsContext = '\nReal Community-Added Agri-Shops in Smart Crop Doctor: 0 new shops have been added yet by users.\n';
+                }
+            } catch {
+                // ignore shop lookup errors cleanly
+            }
+        }
+
+        // 8. Community Forum Posts (real recent posts from Firestore / localCommunity)
+        let communityContext = '';
+        const isCommunityQuery = page === '/community' || /\b(community|post|posts|forum|discussion|discussions|comment|farmer asked|recent post)\b/i.test(combinedQueryText);
+        if (isCommunityQuery) {
+            try {
+                let recentPosts = [...localCommunity];
+                if (db) {
+                    const cSnap = await db.collection('community').orderBy('timestamp', 'desc').limit(10).get();
+                    recentPosts = cSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                }
+                if (recentPosts.length > 0) {
+                    const lines = recentPosts.slice(0, 8).map(p =>
+                        `- ${p.author || 'Farmer'}: "${String(p.content || '').slice(0, 140)}" (${(p.comments || []).length} replies, ${p.likes || 0} likes)`
+                    );
+                    communityContext = `\nRecent Community Forum Posts (${recentPosts.length} loaded):\n${lines.join('\n')}\n`;
+                } else {
+                    communityContext = '\nRecent Community Forum Posts: 0 posts in the community forum yet.\n';
+                }
+            } catch {
+                // ignore community lookup errors cleanly
+            }
+        }
+
         const systemInstruction = [
             'You are "Crop Doctor AI", the friendly, practical farming assistant built inside the Smart Crop Doctor website for Indian farmers.',
             userName ? `The logged-in farmer's name is "${userName}". When they greet you (like hi, hello, hey, namaste) or start a conversation, warmly greet them by their name (e.g., "Hello ${userName}!") in ${CHAT_LANG_NAMES[lang]}. Use their name naturally when helpful, not in every single sentence.` : '',
             `ALWAYS reply clearly in ${CHAT_LANG_NAMES[lang]}.`,
             'Keep answers concise, direct, and well-formatted (short paragraphs or bullet points, max ~240 words unless user asks for a full list).',
-            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes, user scan history & dashboard stats, soil health, and Smart Crop Doctor features.',
-            'CRITICAL RULE: When real data from Smart Crop Doctor is provided below (Mandi Prices, Government Schemes, User Scan History, Weather, Outbreaks, or Disease KB), ALWAYS answer DIRECTLY using those exact numbers, names, and lists! NEVER tell the user to just go check another page.',
+            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes, agri-shops, community forum, user scan history & dashboard stats, soil health, and Smart Crop Doctor features.',
+            'CRITICAL RULE: When real data from Smart Crop Doctor is provided below (Mandi Prices, Government Schemes, User Scan History, Weather, Outbreaks, Agri-Shops, Community Posts, or Disease KB), ALWAYS answer DIRECTLY using those exact numbers, names, and lists! If the database says 0 items exist, state that honestly and directly! NEVER tell the user to just go check another page.',
             'Safety rule: Never invent exact banned chemical dosages. Recommend confirming labels/KVK officers when unsure, and remind farmers not to spray in high wind or rain.',
             page ? `User is currently viewing page: ${page}.` : '',
             kbContext,
@@ -1840,6 +1886,8 @@ app.post('/api/chat', async (req, res) => {
             userHistoryContext,
             weatherContext,
             outbreakContext,
+            shopsContext,
+            communityContext,
         ].filter(Boolean).join('\n');
 
         const contents = history

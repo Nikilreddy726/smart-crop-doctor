@@ -15,6 +15,7 @@ import FertilizerCalculator from './pages/FertilizerCalculator';
 import ProfitTracker from './pages/ProfitTracker';
 import AgriShops from './pages/AgriShops';
 import Admin from './pages/Admin';
+import Profile from './pages/Profile';
 import { LanguageProvider } from './services/LanguageContext';
 import { AuthProvider } from './services/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
@@ -74,6 +75,7 @@ function App() {
                 <Route path="/fertilizer" element={<FertilizerCalculator />} />
                 <Route path="/profit" element={<ProfitTracker />} />
                 <Route path="/shops" element={<AgriShops />} />
+                <Route path="/profile" element={<Profile />} />
                 <Route path="/admin" element={<Admin />} />
               </Route>
             </Route>

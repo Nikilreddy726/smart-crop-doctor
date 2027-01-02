@@ -22,6 +22,7 @@ import { Link } from 'react-router-dom';
 import { useLanguage } from '../services/LanguageContext';
 import { useAuth } from '../services/AuthContext';
 import AnimatedCounter from '../components/AnimatedCounter';
+import CropCalendar from '../components/CropCalendar';
 import {
     getHistory, getWeather, getWeatherForecast, getOutbreaks,
     getMandiPrices, cleanLocationName, normalizeConfidencePct
@@ -697,6 +698,9 @@ const Dashboard = () => {
                     </div>
                 </section>
             )}
+
+            {/* Crop Advisory Calendar (per-user sowing reminders) */}
+            <CropCalendar uid={uid} />
 
             {/* Recent Detection History */}
             <section className="bg-white p-6 sm:p-8 rounded-[2rem] border border-slate-100 shadow-sm space-y-5">

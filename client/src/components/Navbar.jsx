@@ -258,12 +258,16 @@ const Navbar = () => {
                                         <ShieldCheck size={12} /> Admin
                                     </Link>
                                 )}
-                                <div className="flex flex-col items-center max-w-[100px] xl:max-w-[125px]">
+                                <Link
+                                    to="/profile"
+                                    title="Open Farmer Profile & Farm Report PDF"
+                                    className="flex flex-col items-center max-w-[100px] xl:max-w-[125px] px-2 py-1 rounded-xl hover:bg-slate-100 transition-colors"
+                                >
                                     <span className={`text-[9px] font-black uppercase whitespace-nowrap ${isAdmin ? 'text-indigo-600' : 'text-slate-400'}`}>
                                         {isAdmin ? 'Admin' : t('farmer')}
                                     </span>
                                     <span className="text-[11px] font-bold text-slate-900 truncate w-full text-center">{isAdmin ? (user.displayName || 'Nikil Reddy') : (user.displayName || user.email?.split('@')[0] || user.phoneNumber || t('farmer'))}</span>
-                                </div>
+                                </Link>
                                 <motion.button
                                     whileHover={{ scale: 1.05, y: -1 }}
                                     whileTap={{ scale: 0.93 }}
@@ -335,6 +339,19 @@ const Navbar = () => {
                                     </button>
                                 ))}
                             </div>
+                            {user && (
+                                <Link
+                                    to="/profile"
+                                    onClick={() => setIsOpen(false)}
+                                    className={`flex items-center gap-4 p-4 rounded-2xl font-bold transition-all ${location.pathname === '/profile'
+                                        ? 'bg-green-50 text-green-600'
+                                        : 'hover:bg-slate-50 text-slate-500'
+                                        }`}
+                                >
+                                    <span translate="no" className="notranslate text-2xl leading-none shrink-0 select-none">👤</span>
+                                    <span className="text-xs font-black uppercase tracking-widest">Profile & Report</span>
+                                </Link>
+                            )}
                             {user ? (
                                 <button
                                     onClick={handleLogout}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, X, Send, Sparkles, Trash2, Bot, User, Mic, MicOff } from 'lucide-react';
+import { MessageCircle, X, Send, Sparkles, Trash2, Bot, User, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import { useLanguage } from '../services/LanguageContext';
@@ -165,6 +165,7 @@ const CropChatBot = () => {
     const [input, setInput] = useState('');
     const [sending, setSending] = useState(false);
     const [listening, setListening] = useState(false);
+    const [speakingId, setSpeakingId] = useState(null);
     const [messages, setMessages] = useState([]);
     const endRef = useRef(null);
     const recognitionRef = useRef(null);
@@ -311,7 +312,30 @@ const CropChatBot = () => {
         }
     };
 
+    const toggleSpeak = (id, rawText) => {
+        if (typeof window === 'undefined' || !window.speechSynthesis) return;
+        if (speakingId === id) {
+            window.speechSynthesis.cancel();
+            setSpeakingId(null);
+            return;
+        }
+        try {
+            window.speechSynthesis.cancel();
+            const cleanText = String(rawText || '').replace(/\*\*/g, '').replace(/\n+/g, '. ');
+            const utter = new SpeechSynthesisUtterance(cleanText);
+            utter.lang = SPEECH_LANG_MAP[lang] || 'en-IN';
+            utter.rate = 0.95;
+            utter.onend = () => setSpeakingId(null);
+            utter.onerror = () => setSpeakingId(null);
+            setSpeakingId(id);
+            window.speechSynthesis.speak(utter);
+        } catch {
+            setSpeakingId(null);
+        }
+    };
+
     const hasSpeech = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const hasTts = typeof window !== 'undefined' && Boolean(window.speechSynthesis);
 
     return (
         <div ref={containerRef} translate="no" className="notranslate fixed bottom-5 right-4 sm:right-6 z-[1050] flex flex-col items-end gap-3">
@@ -431,6 +455,20 @@ const CropChatBot = () => {
                                             }`}
                                         >
                                             <MessageText text={m.text} />
+                                            {!isUser && hasTts && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleSpeak(m.id, m.text)}
+                                                    title={speakingId === m.id ? 'Stop reading' : 'Listen aloud'}
+                                                    aria-label={speakingId === m.id ? 'Stop reading' : 'Listen aloud'}
+                                                    className={`mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                                                        speakingId === m.id ? 'text-emerald-600' : 'text-slate-400 hover:text-emerald-600'
+                                                    }`}
+                                                >
+                                                    {speakingId === m.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                                                    <span>{speakingId === m.id ? 'Stop' : 'Listen'}</span>
+                                                </button>
+                                            )}
                                         </div>
                                         {isUser && (
                                             <div className="w-7 h-7 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">

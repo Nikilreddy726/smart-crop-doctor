@@ -168,6 +168,28 @@ const CropChatBot = () => {
     const [messages, setMessages] = useState([]);
     const endRef = useRef(null);
     const recognitionRef = useRef(null);
+    const containerRef = useRef(null);
+
+    // Close chat window on click/tap outside or Escape key
+    useEffect(() => {
+        if (!open) return;
+        const handleOutside = (e) => {
+            if (containerRef.current && !containerRef.current.contains(e.target)) {
+                setOpen(false);
+            }
+        };
+        const handleKey = (e) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        document.addEventListener('touchstart', handleOutside);
+        document.addEventListener('keydown', handleKey);
+        return () => {
+            document.removeEventListener('mousedown', handleOutside);
+            document.removeEventListener('touchstart', handleOutside);
+            document.removeEventListener('keydown', handleKey);
+        };
+    }, [open]);
 
     // Load per-user chat history
     useEffect(() => {
@@ -292,7 +314,7 @@ const CropChatBot = () => {
     const hasSpeech = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
     return (
-        <div translate="no" className="notranslate fixed bottom-5 right-4 sm:right-6 z-[1050] flex flex-col items-end gap-3">
+        <div ref={containerRef} translate="no" className="notranslate fixed bottom-5 right-4 sm:right-6 z-[1050] flex flex-col items-end gap-3">
             <AnimatePresence>
                 {open && (
                     <motion.div

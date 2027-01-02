@@ -1653,6 +1653,9 @@ app.post('/api/chat', async (req, res) => {
         const userId = String(req.body?.userId || '').trim().slice(0, 128);
         const reqLat = parseFloat(req.body?.lat);
         const reqLon = parseFloat(req.body?.lon);
+        const clientWeather = req.body?.weatherSnapshot && typeof req.body.weatherSnapshot === 'object'
+            ? req.body.weatherSnapshot
+            : null;
 
         if (!message) {
             return res.status(400).json({ error: 'Message is required.' });
@@ -1759,27 +1762,61 @@ app.post('/api/chat', async (req, res) => {
             }
         }
 
-        // 5. Real Weather Snapshot (from forecastCache or live WeatherAPI/Open-Meteo)
+        // 5. Real Weather Snapshot (from client live cache, server forecastCache, WeatherAPI, or Open-Meteo fallback)
         let weatherContext = '';
-        const isWeatherQuery = page === '/weather' || /\b(weather|rain|temp|temperature|humidity|wind|spray|spraying|forecast|climate|sunny|cloudy|sunrise|sunset)\b/i.test(combinedQueryText);
+        const isWeatherQuery = page === '/weather' || /\b(weather|rain|temp|temperature|humidity|wind|spray|spraying|forecast|climate|sunny|cloudy|sunrise|sunset|featch|fetch|lates|latest)\b/i.test(combinedQueryText);
         if (isWeatherQuery) {
             const wLat = Number.isFinite(reqLat) ? reqLat : 16.3067;
             const wLon = Number.isFinite(reqLon) ? reqLon : 80.4365;
             const wKey = `${wLat.toFixed(2)},${wLon.toFixed(2)}`;
-            let fc = forecastCache.get(wKey)?.data || null;
+            let fc = clientWeather?.current ? clientWeather : (forecastCache.get(wKey)?.data || null);
+
             if (!fc && process.env.WEATHER_API_KEY) {
                 try {
                     fc = await fetchWeatherApiForecast(wLat, wLon);
                     if (fc) forecastCache.set(wKey, { ts: Date.now(), data: fc });
-                } catch { /* fallback below */ }
+                } catch { /* fall through to Open-Meteo */ }
             }
+
+            if (!fc) {
+                try {
+                    const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${wLat}&longitude=${wLon}`
+                        + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m`
+                        + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+                        + `&timezone=auto&forecast_days=3`;
+                    const omRes = await axios.get(omUrl, { timeout: 8000 });
+                    const d = omRes.data;
+                    const curCond = wmoToCondition(d.current?.weather_code);
+                    fc = {
+                        provider: 'open-meteo',
+                        locationName: clientWeather?.locationName || null,
+                        current: {
+                            temp: Math.round(d.current?.temperature_2m ?? 0),
+                            feelsLike: Math.round(d.current?.apparent_temperature ?? 0),
+                            humidity: Math.round(d.current?.relative_humidity_2m ?? 0),
+                            windKmh: Math.round(d.current?.wind_speed_10m ?? 0),
+                            condition: curCond.label,
+                        },
+                        daily: (d.daily?.time || []).map((date, i) => ({
+                            date,
+                            condition: wmoToCondition(d.daily.weather_code?.[i]).label,
+                            tempMax: Math.round(d.daily.temperature_2m_max?.[i] ?? 0),
+                            tempMin: Math.round(d.daily.temperature_2m_min?.[i] ?? 0),
+                            rainProb: Math.round(d.daily.precipitation_probability_max?.[i] ?? 0),
+                            sprayRating: (d.daily.precipitation_probability_max?.[i] ?? 0) >= 60 ? 'Avoid' : 'Optimal',
+                            sprayReason: (d.daily.precipitation_probability_max?.[i] ?? 0) >= 60 ? 'High rain risk' : 'Suitable conditions',
+                        })),
+                    };
+                } catch { /* ignore */ }
+            }
+
             if (fc?.current) {
                 const c = fc.current;
                 const today = fc.daily?.[0];
                 const next3 = (fc.daily || []).slice(0, 3).map(d =>
-                    `- ${d.date}: ${d.condition}, Max ${d.tempMax}°C / Min ${d.tempMin}°C, Rain ${d.rainProb}%, Spray: ${d.sprayRating} (${d.sprayReason})`
+                    `- ${d.date}: ${d.condition}, Max ${d.tempMax}°C / Min ${d.tempMin}°C, Rain ${d.rainProb}%${d.sprayRating ? `, Spray: ${d.sprayRating} (${d.sprayReason})` : ''}`
                 );
-                weatherContext = `\nReal Weather Data (${fc.locationName || `lat ${wLat.toFixed(2)}, lon ${wLon.toFixed(2)}`} | Provider: ${fc.provider || 'live'}):\n- Now: ${c.temp}°C (feels like ${c.feelsLike}°C), ${c.condition}, Humidity ${c.humidity}%, Wind ${c.windKmh} km/h\n${today ? `- Today: High ${today.tempMax}°C / Low ${today.tempMin}°C, Rain peak ${today.rainProb}%, Spray Rating: ${today.sprayRating} (${today.sprayReason})\n` : ''}${next3.length ? `3-Day Forecast:\n${next3.join('\n')}\n` : ''}`;
+                weatherContext = `\nReal Weather Data (${fc.locationName || clientWeather?.locationName || `lat ${wLat.toFixed(2)}, lon ${wLon.toFixed(2)}`} | Provider: ${fc.provider || 'live'}):\n- Now: ${c.temp}°C (feels like ${c.feelsLike}°C), ${c.condition}, Humidity ${c.humidity}%, Wind ${c.windKmh} km/h\n${today ? `- Today: High ${today.tempMax}°C / Low ${today.tempMin}°C, Rain peak ${today.rainProb}%${today.sprayRating ? `, Spray Rating: ${today.sprayRating} (${today.sprayReason})` : ''}\n` : ''}${next3.length ? `3-Day Forecast:\n${next3.join('\n')}\n` : ''}`;
             }
         }
 

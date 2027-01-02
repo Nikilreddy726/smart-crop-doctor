@@ -209,11 +209,21 @@ const CropChatBot = () => {
         try {
             let lat = null;
             let lon = null;
+            let weatherSnapshot = null;
             try {
                 const loc = JSON.parse(localStorage.getItem('cached_location') || 'null');
                 if (loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lon))) {
                     lat = Number(loc.lat);
                     lon = Number(loc.lon);
+                }
+                const fc = JSON.parse(localStorage.getItem('cached_forecast') || 'null');
+                if (fc?.current) {
+                    weatherSnapshot = {
+                        locationName: loc?.city ? [loc.city, loc.region].filter(Boolean).join(', ') : (fc.locationName || null),
+                        provider: fc.provider || 'live',
+                        current: fc.current,
+                        daily: Array.isArray(fc.daily) ? fc.daily.slice(0, 3) : [],
+                    };
                 }
             } catch { /* ignore */ }
 
@@ -225,6 +235,7 @@ const CropChatBot = () => {
                 userId: user?.uid || '',
                 lat,
                 lon,
+                weatherSnapshot,
                 history: messages.slice(-8).map(m => ({ role: m.role, text: m.text })),
             });
             const botMsg = {

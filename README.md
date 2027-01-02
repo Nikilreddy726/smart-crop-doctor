@@ -4,8 +4,9 @@
 
 Smart Crop Doctor is a full-stack web application that helps farmers diagnose crop diseases, check live mandi prices and weather forecasts, locate nearby agri-shops on an interactive map, calculate fertilizer and crop profit, explore government schemes, connect with fellow farmers, and manage accounts through a secure Admin Control Panel — all in **6 Indian languages** (`English`, `हिंदी`, `తెలుగు`, `ಕನ್ನಡ`, `தமிழ்`, `മലയാളം`).
 
-- **Live App (Firebase Hosting):** https://smart-doctor-crop.web.app
-- **Backend API (Render):** https://crop-backend-avko.onrender.com
+- **Live App (Firebase Hosting PWA):** https://smart-doctor-crop.web.app
+- **Backend API (Render — `crop-backend`):** https://crop-backend-avko.onrender.com
+- **AI Vision Service (Render — `smart-crop-doctor`):** https://smart-crop-doctor.onrender.com
 - **Repository:** https://github.com/Nikilreddy726/smart-crop-doctor
 
 ---
@@ -64,9 +65,10 @@ Smart Crop Doctor is a full-stack web application that helps farmers diagnose cr
 - **Direct Mobile Camera & Gallery Upload** (`capture="environment"` for rear camera on phones) plus **Good vs. Avoid** framing guide.
 - **Photo Quality Check (`score/100`)** detecting blur, low light, overexposure, and leaf framing before scanning.
 - **Boost Accuracy Context Panel:** Optional **2nd close-up photo**, **crop selector**, **plant part** (`Leaf`, `Stem`, `Fruit`, `Root`), and **6 quick symptom chips**.
-- **Hybrid AI + Verified Scientific RAG Knowledge Base (`server/data/knowledge_base.json`):**
+- **Hybrid AI + Calibrated EfficientNet-B0 (ONNX) + Verified Scientific RAG Knowledge Base (`server/data/knowledge_base.json`):**
+  - Primary **Gemini Vision AI** (`gemini-3.5-flash-lite`) paired with a **real trained & calibrated EfficientNet-B0 ONNX model** (`ai-service/models/efficientnet_crop_disease.onnx`, `16.08 MB`, trained on combined **PlantVillage + PlantDoc** real outdoor field photos: **97.29% Test Accuracy**, **0.9680 Macro F1**, **0.0140 ECE** across 15 Pepper/Potato/Tomato classes).
   - Crop-first identification (returns `Unknown Crop` when evidence is insufficient).
-  - Strict **same-crop alternative filtering** (e.g., prevents cross-crop mismatches like *Apple Scab* on *Pear*).
+  - Strict **same-crop alternative filtering** and deduplicated alternative matches.
   - **Diagnosis Status** labels: `Strong Match`, `Possible Match`, `Unable to Identify Reliably`, or `Not a Crop`.
   - **Chemical Withholding Rule:** Automatically withholds chemical suggestions when diagnosis is uncertain, crop is unknown, or condition is viral / nutrient deficiency / healthy.
   - **Real Clickable Scientific References** from **ICAR, TNAU Agritech Portal, CABI PlantwisePlus, EPPO Global Database, RHS, and FAO**.
@@ -75,13 +77,22 @@ Smart Crop Doctor is a full-stack web application that helps farmers diagnose cr
 - **Export & Feedback:** WhatsApp shareable report, Print / PDF report, Save to History, Ask Experts handoff to Community, and **Yes / No** accuracy feedback (`POST /api/detect/feedback`).
 - **Reload-Free Language Switching & Session Persistence:** Switching between English and Indian languages preserves active scan results without losing your report.
 
-### 2. Dashboard (`/dashboard`)
-- Live **Agmarknet** mandi rates & **Open-Meteo** weather snapshot.
-- Deduplicated scan statistics, quick actions, daily spraying window widget, target-price alerts, top detected diseases, and **Refresh All**.
+### 2. Dashboard & Crop Advisory Calendar (`/dashboard`)
+- Live **Agmarknet** mandi rates & weather snapshot, deduplicated per-user scan statistics, quick actions, daily spraying window, target-price alerts, top detected diseases, and **Refresh All**.
+- **Crop Advisory Calendar:** Custom emerald crop dropdown & date picker, separate clickable crop tabs with completion counts (`done/total`), animated checkmark completion that glides done tasks down immediately, and a celebration greeting card when all stages finish.
 
 ### 3. Live Weather & Spray Advisory (`/weather`)
-- Real **7-day + 24-hour** forecast via **Open-Meteo** (with direct browser fallback if Render hits rate limits).
-- 12-hour temperature & rainfall chart, real spraying windows, smart crop alerts, saved fields, and English geocoding via **Nominatim**.
+- **WeatherAPI.com** primary live provider with **Open-Meteo** automatic fallback (7-day + 24-hour forecast).
+- Accurate `Rain now` vs `Today peak` separation, `NOW` tile matched to live hero temperature, automatic night **Moon / CloudMoon** icons from real sunrise/sunset, 12-hour chart, real spraying windows, smart crop alerts, saved fields, and `key={lang}` native-language search placeholder.
+
+### 12. Crop Doctor AI Assistant (Floating Chatbot)
+- Multilingual AI assistant (`EN`, `HI`, `TE`, `KN`, `TA`, `ML`) grounded directly in **all 8 live website data sources** (Mandi Prices, Government Schemes, User Scan History, Weather, Agri-Shops, Community Forum, Outbreak Alerts, and Disease KB).
+- Personalized user-name greetings, **voice-to-text mic input**, **voice read-aloud (`Listen` / `Stop`)**, compact shimmer button, per-user chat history, and click-outside / `Esc` auto-close.
+
+### 13. Farmer Profile, Printable PDF & Installable PWA (`/profile`)
+- Edit name, village/district, primary crops, farm size (acres), and preferred language, with 1-click **Export Farm Summary PDF**.
+- **Installable PWA** (`manifest.json` + `sw.js` offline shell) for Android/desktop home screens.
+- **Strict per-user data isolation** across Dashboard, History, DiseaseDetection, and backend `/api/predictions`.
 
 ### 4. Live Mandi Prices (`/mandi`)
 - Real-time **data.gov.in (Agmarknet)** market prices (`LIVE` vs `REF` badges).

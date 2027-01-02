@@ -1,7 +1,7 @@
 # 🌾 Smart Crop Doctor - Complete Project Guide
 
 ## 1. Executive Summary
-**Smart Crop Doctor** is a comprehensive, full-stack agricultural platform designed to empower farmers with AI-driven insights. It serves as a one-stop ecosystem for crop disease detection, market analysis, weather forecasting, and community collaboration. By leveraging deep learning and modern web technologies, the platform bridges the gap between advanced technology and traditional farming, ensuring accurate diagnosis (Healthy/Diseased), detailed treatment plans, and timely market information.
+**Smart Crop Doctor** is a full-stack, installable PWA agricultural platform designed to empower Indian farmers with evidence-based AI insights. It brings together crop disease detection, a multilingual AI farming chatbot, live weather & spray advisories, mandi prices, profit tracking, fertilizer planning, nearby agri-shops mapping, government schemes, community collaboration, and a secure Admin Control Panel.
 
 **Mission:** *Protecting Crops, Empowering Farmers.*
 
@@ -9,145 +9,113 @@
 
 ## 2. Key Features
 
-### 🤖 AI Disease Detection
-- **Instant Diagnosis:** Detects diseases like *Blight, Mildew, Rust, Mosaic Virus* with >95% accuracy.
-- **Robust Validation:** Smart AI rejects non-crop images (diagrams, selfies, random objects) to ensure data integrity.
-- **Detailed Reports:** Provides severity levels (High/Medium/Low), confidence scores, and step-by-step recovery plans (Chemical & Organic).
+### 🤖 Hybrid AI Disease Detection (`/detect`)
+- **Primary Engine:** **Gemini Vision AI** (`gemini-3.5-flash-lite`) with dual-photo support (full leaf + optional close-up), plant part selection, and symptom chips.
+- **Real Trained Offline/Fallback Vision Model:** **Calibrated EfficientNet-B0 (ONNX Runtime)** trained on combined **PlantVillage + PlantDoc** (real outdoor field photos) across 15 classes (Pepper, Potato, Tomato):
+  - **Independent Test Accuracy:** **97.29%** (`0.9729`)
+  - **Macro Precision:** **97.11%** | **Macro Recall:** **96.55%** | **Macro F1:** **96.80%**
+  - **Calibration ECE:** **0.0140** (temperature scaled `T` loaded from `calibration.json`)
+  - **Lightweight Production Footprint:** `16.08 MB` ONNX model running under `50 MB RAM` via `onnxruntime` (ideal for Render free tier).
+  - *Note:* Visual AI assessment is a fast first check — confirm severe/critical cases with a local KVK or agronomist. Cross-split near-duplicate candidates from the original PlantDoc dataset are honestly logged in `calibration.json`.
+- **Verified Scientific RAG Knowledge Base (`server/data/knowledge_base.json` + `server/knowledgeBaseSearch.js`):** Real clickable references from ICAR, TNAU, CABI, EPPO, RHS, and FAO, with strict same-crop alternative filtering and chemical withholding when uncertain.
+- **Feedback Loop:** Farmers can mark diagnoses Right/Wrong (`POST /api/detect/feedback`) for continuous improvement.
 
-### 🌍 Multi-Language Support
-Native support for **6 Regional Languages**, ensuring accessibility for farmers across India:
-- English, Hindi (हिंदी), Telugu (తెలుగు), Kannada (ಕನ್ನಡ), Tamil (தமிழ்), Malayalam (മലയാളം).
+### 💬 Crop Doctor AI Assistant (Floating Chatbot on all logged-in pages)
+- **Live Website Data Grounding (`POST /api/chat`):** Answers directly using real data from **all 8 sections** instead of telling users to go look at another page:
+  1. Mandi Prices (`cachedMandiPrices` / All-India dataset)
+  2. Government Schemes (`ALL_SCHEMES`)
+  3. User's Own Scan History & Dashboard Stats (strictly scoped by `userId`)
+  4. Live Weather (client snapshot → WeatherAPI.com → Open-Meteo fallback)
+  5. Agri-Shops (`shops` Firestore collection + `localShops`)
+  6. Community Forum (`community` Firestore collection + `localCommunity`)
+  7. Active Outbreak Alerts
+  8. Verified Disease Knowledge Base (`lookupDiseaseKB`)
+- **Personalized Greetings:** Greets farmers warmly by their account name.
+- **Voice Input & Voice Read-Aloud:** Speech-to-text mic + **`Listen` / `Stop`** speaker button in all 6 languages (`en-IN`, `hi-IN`, `te-IN`, `kn-IN`, `ta-IN`, `ml-IN`).
+- **UX Polish:** Full 6-language UI translation, compact shimmer launcher button, per-user chat history (`scd_chat_${uid}`), and click-outside / `Esc` auto-close.
 
-### 📊 Detection History & Analytics
-- **Secure Cloud Storage:** All scans are saved to the user's secure history.
-- **Smart Dashboard:** Visualizes crop health trends over time.
-- **Export:** Users can review past reports and export summaries.
+### 📅 Crop Advisory Calendar (`/dashboard`)
+- Custom emerald-themed **crop dropdown** and **date picker** popover (no ugly native browser popups) with quick picks (`15d ago`, `Yesterday`, `Today`).
+- **Separate clickable crop tabs** (Paddy, Wheat, Tomato, Cotton, Chilli, Maize) with completion badges (`done/total`).
+- **Animated task completion:** Big emerald checkmark pop + spin, completed tasks glide smoothly down under a `Completed (N)` divider, and an animated **celebration greeting card** appears when every stage is done.
+
+### 👤 Farmer Profile & Printable Farm Summary PDF (`/profile`)
+- Update display name, village/district, primary crops, farm size (acres), and preferred language.
+- One-click **Export Farm Summary PDF** combining scans, healthy count, profit cycles, and cumulative net profit.
+
+### 📱 Installable PWA & Reliability
+- Web app manifest (`client/public/manifest.json`) + lightweight offline-shell Service Worker (`client/public/sw.js`) for installing directly to Android/desktop home screens.
+- Global **Google Translate DOM safety guard** (`main.jsx`), hidden rotating Google Translate spinner (`index.html`), and branded `ErrorBoundary.jsx`.
+- **Strict per-user data isolation** across `Dashboard`, `History`, `DiseaseDetection`, and backend `/api/predictions` (no cross-user or unowned scan leaks).
+- Smooth **Navbar animations**, **scroll-to-top** on section switch, and **~1s smooth logo scroll** from bottom of page.
 
 ### 🌤️ Agricultural Utilities
-- **Live Weather:** Hyper-local real-time forecasts (Temperature, Humidity, Wind, Rain).
-- **Mandi Prices:** Live market rates for various crops (Paddy, Wheat, Tomato, etc.) across different Indian states.
-- **Government Schemes:** Information directory for central and state agricultural schemes, including eligibility and benefits.
+- **Live Weather (`/weather`):** **WeatherAPI.com** primary live provider with **Open-Meteo** automatic fallback, accurate `Rain now` vs `Today peak` display, `NOW` tile matched to live hero reading, automatic night **Moon / CloudMoon** icons based on real sunrise/sunset, 7-day forecast, and spraying advisor.
+- **Mandi Prices (`/mandi`):** Live `data.gov.in` (Agmarknet) rates with watchlist, target price alerts, and market comparisons.
+- **Agri-Shops (`/shops`):** Interactive Leaflet map (properly isolated with `isolate z-0` so controls never overlap the mobile navbar!), Street/Satellite toggle, `500m / 1km / 5km` radius selector, and OSRM directions.
+- **Profit Tracker (`/profit`):** Itemized crop cycles, MSP comparisons, KCC loan interest toggle, and Firestore cross-device sync.
+- **Fertilizer Calculator (`/fertilizer`):** 18 crops, Soil N-P-K adjustments, `Urea + DAP` / `Urea + SSP` / `Organic` modes, and 3-stage split schedules.
+- **Government Schemes (`/schemes`):** 24 central & state agricultural schemes.
+- **Farmer Community (`/community`) & History (`/history`) & Admin Panel (`/admin`).**
 
-### 👥 "All India" Community Forum
-- ** Discussion Platform:** A Facebook-style forum for farmers to ask questions and share knowledge.
-- **Features:** Creating posts, liking, commenting, and filtering by region or solution.
-- **Moderation:** Secure environment with user management.
+### 🌍 Multi-Language Support
+Native support for **6 Indian Languages**: English, Hindi (हिंदी), Telugu (తెలుగు), Kannada (ಕನ್ನಡ), Tamil (தமிழ்), Malayalam (മലയാളം).
 
 ---
 
 ## 3. Technology Stack & Architecture
 
-The application follows a modern **Microservices Architecture**:
-
 ### 🖥️ Frontend (Client)
-- **Framework:** React.js (Vite)
-- **Styling:** Tailwind CSS, Framer Motion (Animations)
-- **State Management:** React Context API (Auth, Language)
-- **Hosting:** Firebase Hosting (CDN)
+- **Framework:** React 19 + Vite 7 (Installable PWA)
+- **Styling & Motion:** Tailwind CSS v4, Framer Motion, Lucide Icons, Chart.js, Leaflet
+- **Hosting:** Firebase Hosting (`https://smart-doctor-crop.web.app`)
 
 ### ⚙️ Backend (Orchestrator)
 - **Runtime:** Node.js (Express)
-- **Database:** Firebase Firestore (NoSQL)
-- **Storage:** Firebase Cloud Storage (Images)
-- **Auth:** Firebase Authentication
-- **Hosting:** Render (Node.js Service)
+- **Database & Auth:** Firebase Firestore + Firebase Authentication
+- **External APIs:** Gemini (`gemini-3.5-flash-lite`), WeatherAPI.com (+ Open-Meteo fallback), data.gov.in (Agmarknet), Brevo HTTPS Email API, Google Places / Overpass / Photon
+- **Hosting:** Render (`https://crop-backend-avko.onrender.com`, service name: `crop-backend`)
 
-### 🧠 AI Service (Intelligence)
-- **Runtime:** Python (FastAPI)
-- **Logic:** Custom Color & Texture Analysis Algorithms, Deep Learning models (TensorFlow/PyTorch)
-- **Hosting:** Render (Python Service)
+### 🧠 AI Service (Vision Engine)
+- **Runtime:** Python (FastAPI + Uvicorn)
+- **Primary Local Model:** Calibrated **EfficientNet-B0 (ONNX Runtime)** (`ai-service/models/efficientnet_crop_disease.onnx`, `16.08 MB`, trained on PlantVillage + PlantDoc)
+- **Fallback:** `python-cv-v3` color/texture heuristic analyzer
+- **Hosting:** Render (`https://smart-crop-doctor.onrender.com`, service name: `smart-crop-doctor`)
 
 ---
 
 ## 4. Local Development Setup
 
-Follow these steps to run the project locally on your machine.
-
-### Prerequisites
-- Node.js (v16+)
-- Python 3.8+
-- Git
-
-### Step 1: Clone Repository
 ```bash
-git clone https://github.com/Nikilreddy726/smart-crop-doctor.git
-cd smart-crop-doctor
-```
+# 1. AI Service (port 8000)
+pip install -r ai-service/requirements.txt
+uvicorn main:app --app-dir ai-service --host 127.0.0.1 --port 8000
 
-### Step 2: Backend Setup
-```bash
-cd server
-npm install
-# Ensure you have .env or serviceAccountKey.json for Firebase Admin
-node index.js
-```
-*Server runs on port 5000*
+# 2. Backend (port 5000) — ensure server/.env has your keys
+npm --prefix server install
+npm --prefix server start
 
-### Step 3: AI Service Setup
-```bash
-cd ai-service
-python -m venv venv
-# Activate venv: source venv/bin/activate (Mac/Linux) or venv\Scripts\activate (Windows)
-pip install -r requirements.txt
-uvicorn main:app --reload
+# 3. Frontend (port 5173)
+npm --prefix client install
+npm --prefix client run dev
 ```
-*AI Service runs on port 8000*
-
-### Step 4: Frontend Setup
-```bash
-cd client
-npm install
-npm run dev
-```
-*Client runs on port 5173*
 
 ---
 
-## 5. Deployment Guide
-
-This section outlines how to deploy the three distinct parts of the application.
-
-### Phase 1: AI Service (Python) on Render
-1.  Push code to GitHub.
-2.  Create a **New Web Service** on Render.
-3.  Select repo and set Root Directory to `ai-service`.
-4.  **Build Command:** `pip install -r requirements.txt`
-5.  **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-
-### Phase 2: Backend (Node.js) on Render
-1.  Create a **New Web Service** on Render.
-2.  Select repo and set Root Directory to `server`.
-3.  **Build Command:** `npm install`
-4.  **Start Command:** `node index.js`
-5.  **Environment Variables:** Add `AI_SERVICE_URL` (from Phase 1) and `FIREBASE_SERVICE_ACCOUNT` (JSON content).
-
-### Phase 3: Frontend on Firebase Hosting
-*(Note: Can also be deployed on Vercel, but Firebase is recommended for deep integration).*
-1.  Install Firebase CLI: `npm install -g firebase-tools`
-2.  Login: `firebase login`
-3.  Initialize: `firebase init` (Select Hosting).
-4.  **Build:** Run `npm run build` in the `client` folder.
-5.  **Deploy:** Run `firebase deploy`.
-
----
-
-## 6. Current Deployment Status (Report)
-
-**Date:** December 28, 2025
-**Status:** ✅ Live & Operational
+## 5. Deployment Status
 
 | Component | URL / Endpoint | Hosting Provider | Status |
 | :--- | :--- | :--- | :--- |
-| **Frontend Application** | **[https://smart-doctor-crop.web.app](https://smart-doctor-crop.web.app)** | Firebase Hosting | 🟢 Online |
-| **Backend API** | `https://crop-backend-avko.onrender.com` | Render (Node.js) | 🟢 Online |
-| **AI Analysis Service** | `https://crop-ai-service.onrender.com` | Render (Python) | 🟢 Online |
+| **Frontend (PWA)** | **[https://smart-doctor-crop.web.app](https://smart-doctor-crop.web.app)** | Firebase Hosting | 🟢 Live |
+| **Backend API (`crop-backend`)** | `https://crop-backend-avko.onrender.com` | Render (Node.js) | 🟢 Live |
+| **AI Service (`smart-crop-doctor`)** | `https://smart-crop-doctor.onrender.com` | Render (Python) | 🟢 Live |
 
----
-
-## 7. Future Roadmap
-- **IoT Integration:** Connecting soil sensors for real-time moisture data.
-- **Marketplace:** E-commerce section for buying fertilizers and seeds directly.
-- **Drone Support:** Integration for analyzing large-scale field scans.
+### Required Backend Env Vars on Render (`crop-backend`)
+- `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`
+- `WEATHER_API_KEY` *(WeatherAPI.com primary; auto-falls back to Open-Meteo)*
+- `DATA_GOV_API_KEY`, `GOOGLE_PLACES_API_KEY`
+- `BREVO_API_KEY`, `SMTP_EMAIL`, `SMTP_PASSWORD`
+- `ADMIN_EMAILS`, `AI_SERVICE_URL`, `FIREBASE_SERVICE_ACCOUNT`
 
 ---
 

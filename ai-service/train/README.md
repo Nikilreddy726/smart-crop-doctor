@@ -4,10 +4,10 @@
 | Component | Status |
 |---|---|
 | Verified Scientific RAG Knowledge Base (`server/data/knowledge_base.json`) | **Implemented** (ICAR, TNAU, CABI, EPPO, RHS, FAO links) |
-| Hybrid Evidence-Based Pipeline (`server/index.js` + `server/rag.js`) | **Implemented** (Crop-first, RAG lookup, strict chemical withholding, honest uncertainty) |
-| EfficientNet Classifier Weights (`ai-service/models/efficientnet_crop_disease.pt`) | **Pending training** (training script provided) |
+| Hybrid Evidence-Based Pipeline (`server/index.js` + `server/knowledgeBaseSearch.js`) | **Implemented** (Crop-first, RAG lookup, strict chemical withholding, honest uncertainty) |
+| EfficientNet-B0 Classifier (`ai-service/models/efficientnet_crop_disease.pt` & `.onnx`) | **Trained & Integrated** (`PlantVillage + PlantDoc`: **97.29% Acc**, **0.9680 F1**, **0.0140 ECE**, 15 classes, ONNX Runtime) |
 | U-Net / YOLOv8-Seg Weights (`ai-service/models/leaf_lesion_seg.pt`) | **Pending training** (training script provided) |
-| Until trained weights are present | App honestly displays **"Measurement unavailable"** and **"AI visual assessment (uncalibrated)"** instead of fabricated percentages. |
+| Segmentation status | App honestly displays **"Measurement unavailable"** until pixel-level lesion segmentation weights are trained. |
 
 ## Datasets & Licensing
 - **PlantVillage** (CC0 / public research) — clean lab-background leaves; **must** be supplemented with real field photos before claiming field accuracy.

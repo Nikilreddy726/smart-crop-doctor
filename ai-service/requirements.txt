@@ -3,5 +3,6 @@ uvicorn
 python-multipart
 pillow
 numpy
+onnxruntime
 
 # requests  # for potential weather api calls if needed from here

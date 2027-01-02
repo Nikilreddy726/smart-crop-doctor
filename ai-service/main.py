@@ -3,8 +3,104 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from PIL import Image, ImageOps
 import io
+import json
 import os
+from pathlib import Path
 import numpy as np
+
+# ---------------------------------------------------------------------------
+# Calibrated EfficientNet-B0 ONNX Runtime Loader (tiny RAM, ideal for Render)
+# ---------------------------------------------------------------------------
+MODELS_DIR = Path(__file__).resolve().parent / "models"
+ONNX_PATH = MODELS_DIR / "efficientnet_crop_disease.onnx"
+CLASSES_PATH = MODELS_DIR / "classes.json"
+CALIBRATION_PATH = MODELS_DIR / "calibration.json"
+
+_onnx_session = None
+_onnx_input_name = None
+_onnx_classes = []
+_onnx_calibration = {}
+
+CLASS_TO_DB_KEY = {
+    "Pepper__bell___Bacterial_spot": ("Bell Pepper", "bacterial_leaf_spot"),
+    "Pepper__bell___healthy": ("Bell Pepper", "healthy"),
+    "Potato___Early_blight": ("Potato", "early_blight"),
+    "Potato___Late_blight": ("Potato", "late_blight"),
+    "Potato___healthy": ("Potato", "healthy"),
+    "Tomato_Bacterial_spot": ("Tomato", "bacterial_leaf_spot"),
+    "Tomato_Early_blight": ("Tomato", "early_blight"),
+    "Tomato_Late_blight": ("Tomato", "late_blight"),
+    "Tomato_Leaf_Mold": ("Tomato", "leaf_mold"),
+    "Tomato_Septoria_leaf_spot": ("Tomato", "septoria_leaf_spot"),
+    "Tomato_Spider_mites_Two_spotted_spider_mite": ("Tomato", "spider_mites"),
+    "Tomato__Target_Spot": ("Tomato", "early_blight"),
+    "Tomato__Tomato_YellowLeaf__Curl_Virus": ("Tomato", "viral_mosaic"),
+    "Tomato__Tomato_mosaic_virus": ("Tomato", "viral_mosaic"),
+    "Tomato_healthy": ("Tomato", "healthy"),
+}
+
+def _load_onnx_model():
+    global _onnx_session, _onnx_input_name, _onnx_classes, _onnx_calibration
+    if not (ONNX_PATH.exists() and CLASSES_PATH.exists()):
+        print("[ONNX] Model files not found — using python-cv-v3 fallback.")
+        return
+    try:
+        import onnxruntime as ort
+        _onnx_classes = json.loads(CLASSES_PATH.read_text(encoding="utf-8"))
+        if CALIBRATION_PATH.exists():
+            _onnx_calibration = json.loads(CALIBRATION_PATH.read_text(encoding="utf-8"))
+        _onnx_session = ort.InferenceSession(str(ONNX_PATH), providers=["CPUExecutionProvider"])
+        _onnx_input_name = _onnx_session.get_inputs()[0].name
+        print(f"[ONNX] Loaded EfficientNet-B0 ({len(_onnx_classes)} classes, T={_onnx_calibration.get('temperature', 1.0):.4f})")
+    except Exception as e:
+        _onnx_session = None
+        print(f"[ONNX] Could not load model ({e}) — using python-cv-v3 fallback.")
+
+def _run_onnx_predict(pil_image: Image.Image):
+    if _onnx_session is None or not _onnx_classes:
+        return None
+    img = pil_image.resize((224, 224), Image.Resampling.BILINEAR)
+    arr = np.asarray(img, dtype=np.float32) / 255.0
+    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+    arr = (arr - mean) / std
+    inp = np.transpose(arr, (2, 0, 1))[None, ...]  # NCHW
+
+    logits = _onnx_session.run(None, {_onnx_input_name: inp})[0][0]
+    temp = float(_onnx_calibration.get("temperature", 1.0)) or 1.0
+    scaled = logits / max(0.1, temp)
+    scaled = scaled - np.max(scaled)
+    probs = np.exp(scaled) / np.sum(np.exp(scaled))
+
+    top_idx = np.argsort(probs)[::-1]
+    results = []
+    seen_diseases = set()
+    for idx in top_idx:
+        raw_label = _onnx_classes[int(idx)]
+        crop_label, db_key = CLASS_TO_DB_KEY.get(raw_label, ("Unknown", "healthy"))
+        if db_key not in DISEASE_DATABASE:
+            db_key = "healthy"
+        info = DISEASE_DATABASE[db_key]
+        if info["name"] in seen_diseases:
+            continue
+        seen_diseases.add(info["name"])
+        pretty_name = raw_label.replace("___", " ").replace("__", " ").replace("_", " ").strip()
+        results.append({
+            "raw_label": raw_label,
+            "pretty_name": pretty_name,
+            "crop": crop_label,
+            "key": db_key,
+            "disease": info["name"],
+            "scientific_name": info["scientific_name"],
+            "pathogen": info["pathogen"],
+            "severity": info["severity"],
+            "probability": round(float(probs[int(idx)]), 4),
+        })
+        if len(results) >= 3:
+            break
+    return results
+
+_load_onnx_model()
 
 app = FastAPI(title="Smart Crop Doctor - Plant Pathology CV Engine v3.0")
 
@@ -831,8 +927,11 @@ def score_diseases(m, crop_name):
 async def root():
     return {
         "status": "online",
-        "engine": "python-cv-v3",
-        "message": "Smart Crop Doctor CV Engine 3.0 Ready",
+        "engine": "efficientnet-b0-onnx" if _onnx_session is not None else "python-cv-v3",
+        "onnx_model_loaded": _onnx_session is not None,
+        "classes": len(_onnx_classes),
+        "calibrated": bool(_onnx_calibration),
+        "message": "Smart Crop Doctor AI Engine Ready",
         "endpoints": ["/predict"],
     }
 
@@ -845,10 +944,10 @@ async def predict(file: UploadFile = File(...), crop: str = Form("")):
 
     try:
         contents = await file.read()
-        image = Image.open(io.BytesIO(contents))
-        image = ImageOps.exif_transpose(image).convert("RGB")
+        orig_image = Image.open(io.BytesIO(contents))
+        orig_image = ImageOps.exif_transpose(orig_image).convert("RGB")
         # 256x256 gives sharper lesion/texture signals than 224 while remaining super fast
-        image = image.resize((256, 256), Image.Resampling.BILINEAR)
+        image = orig_image.resize((256, 256), Image.Resampling.BILINEAR)
         img_array = np.array(image)
 
         metrics = analyze_image(img_array)
@@ -884,6 +983,51 @@ async def predict(file: UploadFile = File(...), crop: str = Form("")):
                     "rust_index": 0.0,
                     "powdery_index": 0.0,
                     "affected_area": 0.0,
+                    "leaf_coverage": round(metrics["leaf_coverage"] * 100, 1),
+                },
+                "overlay_grid": metrics["overlay_grid"],
+            }
+
+        # Prefer calibrated EfficientNet-B0 ONNX model when loaded
+        onnx_ranked = _run_onnx_predict(orig_image) if _onnx_session is not None else None
+        if onnx_ranked:
+            primary = onnx_ranked[0]
+            info = DISEASE_DATABASE[primary["key"]]
+            crop_name = crop.strip() if crop and crop.strip() not in ("", "Auto-Detect") else primary["crop"]
+            affected_area = min(
+                100.0,
+                round((metrics["yellow_in_leaf"] + metrics["necrosis_in_leaf"] + metrics["rust_in_leaf"] + metrics["white_in_leaf"]) * 100, 1),
+            )
+            return {
+                "engine": "efficientnet-b0-onnx",
+                "calibrated": True,
+                "disease": info["name"],
+                "raw_class": primary["raw_label"],
+                "scientific_name": info["scientific_name"],
+                "pathogen": info["pathogen"],
+                "crop": crop_name,
+                "severity": info["severity"],
+                "urgency": info["urgency"],
+                "confidence": primary["probability"],
+                "symptoms": info["symptoms"],
+                "spread_risk": info["spread_risk"],
+                "alternatives": onnx_ranked[1:],
+                "test_metrics": _onnx_calibration.get("independent_test_metrics", {}),
+                "recommendations": info["recommendations"],
+                "quality": {
+                    "score": metrics["quality_score"],
+                    "warnings": metrics["quality_warnings"],
+                    "brightness": round(metrics["brightness"], 1),
+                    "sharpness": round(metrics["sharpness"], 1),
+                    "leaf_coverage": round(metrics["leaf_coverage"] * 100, 1),
+                },
+                "analysis": {
+                    "health_index": round(metrics["healthy_in_leaf"] * 100, 1),
+                    "chlorosis_index": round(metrics["yellow_in_leaf"] * 100, 1),
+                    "necrosis_index": round(metrics["necrosis_in_leaf"] * 100, 1),
+                    "rust_index": round(metrics["rust_in_leaf"] * 100, 1),
+                    "powdery_index": round(metrics["white_in_leaf"] * 100, 1),
+                    "affected_area": affected_area,
                     "leaf_coverage": round(metrics["leaf_coverage"] * 100, 1),
                 },
                 "overlay_grid": metrics["overlay_grid"],

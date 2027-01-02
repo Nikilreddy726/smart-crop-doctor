@@ -1,0 +1,14 @@
+{
+  "model": "efficientnet_b0",
+  "temperature": 0.6657751202583313,
+  "strong_match_threshold": 0.8,
+  "possible_match_threshold": 0.5,
+  "independent_test_metrics": {
+    "accuracy": 0.9729,
+    "macro_precision": 0.9711,
+    "macro_recall": 0.9655,
+    "macro_f1": 0.968,
+    "ece": 0.014,
+    "cross_split_duplicates": 66
+  }
+}

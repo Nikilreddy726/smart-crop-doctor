@@ -418,6 +418,11 @@ export const forgotPasswordPhone = async (phone) => {
     return response.data;
 };
 
+export const askCropBot = async ({ message, lang = 'en', history = [], page = '' }) => {
+    const response = await api.post('/chat', { message, lang, history, page }, { timeout: 20000 });
+    return response.data;
+};
+
 export const forgotPasswordEmail = async (email) => {
     const response = await api.post('/auth/forgot-password-email', { email }, { timeout: 6000 });
     return response.data;

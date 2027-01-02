@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Outlet, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import CropChatBot from './components/CropChatBot';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -59,6 +60,7 @@ function App() {
                     <main className="container mx-auto px-4 py-8 mt-24">
                       <Outlet />
                     </main>
+                    <CropChatBot />
                   </div>
                 }
               >

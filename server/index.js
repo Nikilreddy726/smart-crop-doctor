@@ -1633,6 +1633,105 @@ app.post('/api/detect/feedback', async (req, res) => {
     }
 });
 
+// AI Farming Assistant Chatbot (Gemini + verified KB context, multilingual)
+const CHAT_LANG_NAMES = {
+    en: 'English',
+    hi: 'Hindi (हिन्दी)',
+    te: 'Telugu (తెలుగు)',
+    kn: 'Kannada (ಕನ್ನಡ)',
+    ta: 'Tamil (தமிழ்)',
+    ml: 'Malayalam (മലയാളം)',
+};
+
+app.post('/api/chat', async (req, res) => {
+    try {
+        const message = String(req.body?.message || '').trim().slice(0, 1200);
+        const lang = CHAT_LANG_NAMES[req.body?.lang] ? req.body.lang : 'en';
+        const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
+        const page = String(req.body?.page || '').slice(0, 40);
+
+        if (!message) {
+            return res.status(400).json({ error: 'Message is required.' });
+        }
+
+        const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+        if (!apiKey) {
+            return res.status(503).json({
+                reply: 'AI Assistant is not configured yet (missing GEMINI_API_KEY). Please ask an admin to configure it.',
+                provider: 'offline',
+            });
+        }
+
+        // Check if query matches any verified disease/pest entry in our scientific KB
+        let kbContext = '';
+        try {
+            const kbMatch = lookupDiseaseKB(message);
+            if (kbMatch && kbMatch.name) {
+                const org = Array.isArray(kbMatch.organic) ? kbMatch.organic.slice(0, 3).join('; ') : '';
+                const chem = Array.isArray(kbMatch.chemical) ? kbMatch.chemical.slice(0, 2).join('; ') : '';
+                const prev = Array.isArray(kbMatch.prevention) ? kbMatch.prevention.slice(0, 3).join('; ') : '';
+                kbContext = `\nVerified Knowledge Base Match:\n- Disease: ${kbMatch.name} (${kbMatch.pathogen || 'unknown'})\n- Crops: ${(kbMatch.crops || []).join(', ')}\n- Organic: ${org}\n- Chemical: ${chem}\n- Prevention: ${prev}\n`;
+            }
+        } catch {
+            // Optional context — continue cleanly
+        }
+
+        const systemInstruction = [
+            'You are "Crop Doctor AI", the friendly, practical farming assistant built inside the Smart Crop Doctor website for Indian farmers.',
+            `ALWAYS reply clearly in ${CHAT_LANG_NAMES[lang]}.`,
+            'Keep answers concise (short paragraphs or bullet points, max ~180 words unless user asks for full detail).',
+            'Help with: crop diseases & symptoms, organic/safe chemical control, fertilizer & NPK planning, weather & spraying timing, Indian mandi price strategy, government schemes (PM-KISAN, PMFBY, KCC, PM-KUSUM), soil health, and how to use Smart Crop Doctor sections (Detect, Dashboard, Weather, Mandi Prices, Profit Tracker, Fertilizer Calculator, Agri-Shops, Gov Schemes, Community, History).',
+            'Safety rule: Never invent exact banned chemical dosages. Recommend confirming labels/KVK officers when unsure, and remind farmers not to spray in high wind or rain.',
+            page ? `User is currently viewing page: ${page}.` : '',
+            kbContext,
+        ].filter(Boolean).join('\n');
+
+        const contents = history
+            .filter(m => m && typeof m.text === 'string' && m.text.trim())
+            .map(m => ({
+                role: m.role === 'assistant' ? 'model' : 'user',
+                parts: [{ text: String(m.text).slice(0, 1200) }],
+            }));
+        contents.push({ role: 'user', parts: [{ text: message }] });
+
+        const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+        const gRes = await axios.post(
+            url,
+            {
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                contents,
+                generationConfig: {
+                    temperature: 0.4,
+                    maxOutputTokens: 512,
+                },
+            },
+            { timeout: 15000 }
+        );
+
+        const reply = gRes.data?.candidates?.[0]?.content?.parts
+            ?.map(p => p.text || '')
+            .join('')
+            .trim();
+
+        if (!reply) {
+            return res.json({
+                reply: 'Sorry, I could not generate an answer right now. Please try rephrasing your question.',
+                provider: 'gemini',
+            });
+        }
+
+        return res.json({ reply, provider: 'gemini', model });
+    } catch (e) {
+        console.error('Chat endpoint error:', e.response?.status || e.message);
+        return res.status(502).json({
+            reply: 'AI Assistant is temporarily busy. Please try again in a few seconds.',
+            provider: 'error',
+        });
+    }
+});
+
 // Mandi Prices & Local Data
 // Comprehensive genuine All-India dataset: state-wise crops with realistic 2024-25 prices (per quintal)
 const ALL_INDIA_MANDI_FALLBACK = [

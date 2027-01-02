@@ -1470,6 +1470,16 @@ app.post('/api/detect', upload.fields([{ name: 'image', maxCount: 1 }, { name: '
         } else {
             if (!result.overlay_grid && pyOverlay) result.overlay_grid = pyOverlay;
             if (!result.quality && pyQuality) result.quality = pyQuality;
+            // Always guarantee an approximate CV overlay grid + quality report using fast local Node CV if Python timed out
+            if (!result.overlay_grid) {
+                try {
+                    const nodeOverlayRes = await analyzeCropImage(primaryFile.buffer, cropHint);
+                    if (nodeOverlayRes?.overlay_grid) result.overlay_grid = nodeOverlayRes.overlay_grid;
+                    if (!result.quality && nodeOverlayRes?.quality) result.quality = nodeOverlayRes.quality;
+                } catch {
+                    // ignore optional overlay fallback error
+                }
+            }
         }
 
         if (symptoms.length > 0) result.submitted_symptoms = symptoms;

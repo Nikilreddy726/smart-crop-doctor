@@ -868,33 +868,39 @@ app.delete('/api/admin/shops/:id', requireAdmin, async (req, res) => {
 
 app.get('/api/predictions', async (req, res) => {
     const userId = String(req.query.userId || '').trim();
+    // Strict multi-tenant isolation: never return unowned or other users' predictions
+    if (!userId) {
+        return res.json([]);
+    }
     if (!db) {
-        return res.json(userId ? localPredictions.filter(p => !p.userId || p.userId === userId) : localPredictions);
+        return res.json(localPredictions.filter(p => p.userId === userId));
     }
     try {
         const snap = await db.collection('predictions').orderBy('timestamp', 'desc').get();
         const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        if (userId) {
-            return res.json(items.filter(p => p.userId === userId || !p.userId));
-        }
-        res.json(items);
+        return res.json(items.filter(p => p.userId === userId));
     } catch (e) { res.json([]); }
 });
 
 app.post('/api/predictions', async (req, res) => {
-    const prediction = req.body;
+    const prediction = req.body || {};
+    const userId = String(prediction.userId || '').trim();
+    if (!userId) {
+        return res.status(400).json({ error: 'userId is required to save a prediction.' });
+    }
     if (!db) {
         const id = 'local_' + Date.now();
-        const fullPred = { id, ...prediction, timestamp: new Date().toISOString() };
+        const fullPred = { id, ...prediction, userId, timestamp: new Date().toISOString() };
         localPredictions.unshift(fullPred);
         return res.json(fullPred);
     }
     try {
         const doc = await db.collection('predictions').add({
             ...prediction,
+            userId,
             timestamp: admin.firestore.FieldValue.serverTimestamp()
         });
-        res.json({ id: doc.id, ...prediction });
+        res.json({ id: doc.id, ...prediction, userId });
     } catch (e) {
         console.error("Save prediction error:", e.message);
         res.status(500).json({ error: `Firestore Error: ${e.message}` });
@@ -903,13 +909,21 @@ app.post('/api/predictions', async (req, res) => {
 
 app.delete('/api/predictions/:id', async (req, res) => {
     const { id } = req.params;
+    const userId = String(req.query.userId || '').trim();
     if (!db || id.startsWith('local-') || id.startsWith('local_')) {
-        const idx = localPredictions.findIndex(p => p.id === id);
+        const idx = localPredictions.findIndex(p => p.id === id && (!userId || p.userId === userId));
         if (idx !== -1) localPredictions.splice(idx, 1);
         return res.json({ success: true });
     }
     try {
-        await db.collection('predictions').doc(id).delete();
+        const ref = db.collection('predictions').doc(id);
+        if (userId) {
+            const snap = await ref.get();
+            if (snap.exists && snap.data()?.userId && snap.data().userId !== userId) {
+                return res.status(403).json({ error: 'You can only delete your own scan records.' });
+            }
+        }
+        await ref.delete();
         res.json({ success: true });
     } catch (e) {
         console.error("Delete prediction error:", e.message);
@@ -1570,13 +1584,17 @@ app.post('/api/detect', upload.fields([{ name: 'image', maxCount: 1 }, { name: '
             result.limitations.unshift('Submitted image appears blurry or low-quality; please retake a sharp close-up in daylight.');
         }
 
-        if (result.disease && result.disease !== 'Unknown' && result.disease !== 'Not a Crop') {
+        // Only persist a scan when a valid userId is explicitly provided (never create orphan/shared scans).
+        // The DiseaseDetection UI lets the user explicitly save via POST /api/predictions with their user.uid.
+        const reqUserId = String(req.body?.userId || '').trim();
+        const shouldAutoSave = Boolean(reqUserId) && String(req.body?.autoSave || '').toLowerCase() === 'true';
+        if (shouldAutoSave && result.disease && result.disease !== 'Unknown' && result.disease !== 'Not a Crop') {
             if (db) {
-                const doc = await db.collection('predictions').add({ ...result, timestamp: admin.firestore.FieldValue.serverTimestamp() });
+                const doc = await db.collection('predictions').add({ ...result, userId: reqUserId, timestamp: admin.firestore.FieldValue.serverTimestamp() });
                 result.id = doc.id;
             } else {
                 const id = 'local_' + Date.now();
-                localPredictions.unshift({ id, ...result, timestamp: new Date().toISOString() });
+                localPredictions.unshift({ id, ...result, userId: reqUserId, timestamp: new Date().toISOString() });
                 result.id = id;
             }
         }

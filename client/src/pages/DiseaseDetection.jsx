@@ -93,12 +93,14 @@ const HeatmapOverlay = ({ grid, visible }) => {
 
 const LAST_SCAN_KEY = 'scd_last_detect_scan';
 
-const readSavedScan = () => {
+const readSavedScan = (uid = null) => {
     try {
         const raw = sessionStorage.getItem(LAST_SCAN_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.result || parsed.result.__error) return null;
+        if (parsed.ownerUid && uid && parsed.ownerUid !== uid) return null;
+        if (!parsed.ownerUid && uid) return null;
         return parsed;
     } catch {
         return null;
@@ -137,7 +139,7 @@ const Detection = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
 
-    const initialScan = readSavedScan();
+    const initialScan = readSavedScan(user?.uid);
     const [selectedCrop, setSelectedCrop] = useState(initialScan?.selectedCrop || 'Auto-Detect');
     const [selectedFile, setSelectedFile] = useState(null);
     const [preview, setPreview] = useState(initialScan?.previewDataUrl || null);
@@ -176,6 +178,7 @@ const Detection = () => {
             if (cancelled) return;
             try {
                 sessionStorage.setItem(LAST_SCAN_KEY, JSON.stringify({
+                    ownerUid: user?.uid || null,
                     result,
                     previewDataUrl,
                     selectedCrop,
@@ -191,6 +194,7 @@ const Detection = () => {
                 // Storage quota exceeded — try saving without embedded image
                 try {
                     sessionStorage.setItem(LAST_SCAN_KEY, JSON.stringify({
+                        ownerUid: user?.uid || null,
                         result,
                         previewDataUrl: null,
                         selectedCrop,
@@ -209,7 +213,7 @@ const Detection = () => {
         };
         persist();
         return () => { cancelled = true; };
-    }, [result, preview, selectedCrop, plantPart, preSymptoms, feedbackState, treatTab, saved, photoQuality, checkedSymptoms]);
+    }, [result, preview, selectedCrop, plantPart, preSymptoms, feedbackState, treatTab, saved, photoQuality, checkedSymptoms, user?.uid]);
 
     useEffect(() => {
         return () => {
@@ -373,7 +377,8 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
             const apiPromise = detectDisease(selectedFile, null, selectedCrop, {
                 closeupFile,
                 plantPart: plantPart.toLowerCase(),
-                symptoms: preSymptoms
+                symptoms: preSymptoms,
+                userId: user?.uid || null
             });
 
             await sleep(280);
@@ -493,13 +498,15 @@ ${result.reasoning ? `<p style="font-size:13px"><strong>Diagnostic Note:</strong
                 }
             }
 
-            const storageKey = user ? `local_crop_scans_${user.uid}` : 'local_crop_scans';
-            const raw = localStorage.getItem(storageKey);
-            let history = [];
-            try { if (raw) history = JSON.parse(raw); } catch { history = []; }
-            if (!Array.isArray(history)) history = [];
-            history.unshift(newRecord);
-            localStorage.setItem(storageKey, JSON.stringify(history.slice(0, 50)));
+            if (user?.uid) {
+                const storageKey = `local_crop_scans_${user.uid}`;
+                const raw = localStorage.getItem(storageKey);
+                let history = [];
+                try { if (raw) history = JSON.parse(raw); } catch { history = []; }
+                if (!Array.isArray(history)) history = [];
+                history.unshift(newRecord);
+                localStorage.setItem(storageKey, JSON.stringify(history.slice(0, 50)));
+            }
         } catch (err) {
             console.error('Save error:', err);
         }

@@ -40,7 +40,13 @@ export const AuthProvider = ({ children }) => {
         };
     }, []);
 
-    const logout = React.useCallback(() => signOut(auth), []);
+    const logout = React.useCallback(() => {
+        try {
+            sessionStorage.removeItem('scd_last_detect_scan');
+            localStorage.removeItem('local_crop_scans');
+        } catch { /* ignore */ }
+        return signOut(auth);
+    }, []);
 
     // Automatic cross-device sync of user preferences via Firestore (user_prefs/{uid})
     useEffect(() => {

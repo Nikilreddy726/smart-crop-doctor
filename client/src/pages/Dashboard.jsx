@@ -129,12 +129,14 @@ const Dashboard = () => {
             setStats({ totalScans, healthyCount, diseasedCount, healthPercentage });
         };
 
-        // 1. Instant local load
+        // 1. Instant per-user local load (strictly scoped to signed-in user.uid)
         let localData = [];
         try {
-            const storageKey = user ? `local_crop_scans_${user.uid}` : 'local_crop_scans';
-            const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]');
-            localData = Array.isArray(parsed) ? parsed : [];
+            if (user?.uid) {
+                const storageKey = `local_crop_scans_${user.uid}`;
+                const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]');
+                localData = Array.isArray(parsed) ? parsed : [];
+            }
         } catch {
             localData = [];
         }
@@ -143,10 +145,12 @@ const Dashboard = () => {
             setLoading(false);
         }, 0);
 
-        // 2. Cloud history + outbreaks + live mandi snapshot
-        getHistory(user?.uid)
-            .then(cloud => applyHistory(localData, Array.isArray(cloud) ? cloud : []))
-            .catch(() => {});
+        // 2. Cloud history (strictly for this user.uid) + outbreaks + live mandi snapshot
+        if (user?.uid) {
+            getHistory(user.uid)
+                .then(cloud => applyHistory(localData, Array.isArray(cloud) ? cloud : []))
+                .catch(() => {});
+        }
 
         getOutbreaks()
             .then(data => { if (mounted && Array.isArray(data)) setOutbreaks(data); })

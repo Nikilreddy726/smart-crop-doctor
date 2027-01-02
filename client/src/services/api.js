@@ -29,6 +29,9 @@ export const detectDisease = async (imageFile, location = null, crop = '', optio
     if (options.weather) {
         formData.append('weather', options.weather);
     }
+    if (options.userId) {
+        formData.append('userId', options.userId);
+    }
     if (location) {
         formData.append('lat', location.lat);
         formData.append('lon', location.lon);
@@ -56,7 +59,8 @@ export const submitDetectionFeedback = async (payload) => {
 };
 
 export const getHistory = async (userId = null) => {
-    const response = await api.get('/predictions', { params: userId ? { userId } : undefined });
+    if (!userId) return [];
+    const response = await api.get('/predictions', { params: { userId } });
     return response.data;
 };
 
@@ -65,8 +69,10 @@ export const savePrediction = async (predictionData) => {
     return response.data;
 };
 
-export const deletePrediction = async (id) => {
-    const response = await api.delete(`/predictions/${id}`);
+export const deletePrediction = async (id, userId = null) => {
+    const response = await api.delete(`/predictions/${id}`, {
+        params: userId ? { userId } : undefined
+    });
     return response.data;
 };
 

@@ -141,9 +141,14 @@ const History = () => {
     };
 
     const fetchHistory = useCallback(async () => {
+        if (!user?.uid) {
+            setHistoryItems([]);
+            setLoading(false);
+            return;
+        }
         let localData = [];
         try {
-            const storageKey = user ? `local_crop_scans_${user.uid}` : 'local_crop_scans';
+            const storageKey = `local_crop_scans_${user.uid}`;
             const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]');
             localData = Array.isArray(parsed) ? parsed : [];
         } catch {
@@ -154,7 +159,7 @@ const History = () => {
         setLoading(false);
 
         try {
-            const res = await getHistory(user?.uid);
+            const res = await getHistory(user.uid);
             const cloudData = Array.isArray(res) ? res : [];
             setHistoryItems(dedupeItems(localData, cloudData));
         } catch {
@@ -180,7 +185,7 @@ const History = () => {
                 if (selectedItem?.id === id) setSelectedItem(null);
                 return;
             }
-            await deletePrediction(id);
+            await deletePrediction(id, user?.uid);
             setHistoryItems(prev => prev.filter(item => item.id !== id));
             if (selectedItem?.id === id) setSelectedItem(null);
         } catch (err) {
